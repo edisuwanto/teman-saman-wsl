@@ -10,59 +10,70 @@ router.get('/dashboard', authRequired, async (req, res) => {
   const pool = getPool();
   const [[u]] = await pool.query(`SELECT u.id,u.name,u.email,r.name role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?`, [req.user.id]);
 
+  // Dashboard menu items: [title, href, icon, description]
   const sections = {
     admin: [
-      ['Register & Daftar User', '/admin/users'],
-      ['Presensi', '/presensi/manage'],
-      ['Agenda', '/agenda/manage'],
-      ['Data: Pengurus', '/data/pengurus'], ['Data: Karyawan/Asatidz', '/data/karyawan-asatidz'], ['Data: Santri', '/data/santri'], ['Data: Alumni', '/data/alumni'], ['Data: Keluarga Sam\'an', '/data/keluarga-saman'], ['Data: Donatur', '/data/donatur'],
-      ['Akademik: Jadwal', '/akademik/jadwal'], ['Akademik: Progress', '/akademik/progress'], ['Akademik: Rapor', '/akademik/rapor'],
-      ['Keuangan: Smart', '/keuangan/smart/manage'], ['Keuangan: Coffee Shop', '/keuangan/coffee-shop/manage'], ['Keuangan: Pesantren', '/keuangan/pesantren/manage'],
-      ['Stok Gudang', '/gudang/manage'], ['Inventaris Aset', '/inventaris/manage'],
-      ['Kritik & Saran', '/kritik-saran/manage'], ['Kontak', '/kontak/manage'],
-      ['Izin Penelitian (Kelola)', '/izin-penelitian/manage'],
-      ['Tamu', '/tamu/manage'], ['Donasi', '/donasi/manage']
+      ['Register & Daftar User', '/admin/users', '👥', 'Kelola akun pengguna dan registrasi baru'],
+      ['Presensi', '/presensi/manage', '✅', 'Pantau dan kelola kehadiran harian'],
+      ['Agenda', '/agenda/manage', '📅', 'Atur jadwal kegiatan dan acara pesantren'],
+      ['Kritik & Saran', '/kritik-saran/manage', '💬', 'Lihat masukan dari warga pesantren'],
+      ['Izin Penelitian', '/izin-penelitian/manage', '📋', 'Kelola permohonan izin penelitian'],
+      ['Tamu', '/tamu/manage', '🤝', 'Data kunjungan tamu pesantren'],
+      ['Donasi', '/donasi/manage', '💝', 'Kelola donasi dan bantuan masuk']
     ],
     pengurus: [
-      ['Presensi', '/presensi/manage'],
-      ['Agenda', '/agenda/manage'],
-      ['Data: Pengurus', '/data/pengurus'], ['Data: Karyawan/Asatidz', '/data/karyawan-asatidz'], ['Data: Santri', '/data/santri'], ['Data: Alumni', '/data/alumni'], ['Data: Keluarga Sam\'an', '/data/keluarga-saman'], ['Data: Donatur', '/data/donatur'],
-      ['Akademik: Jadwal', '/akademik/jadwal'], ['Akademik: Progress', '/akademik/progress'], ['Akademik: Rapor', '/akademik/rapor'],
-      ['Keuangan: Smart', '/keuangan/smart/manage'], ['Keuangan: Coffee Shop', '/keuangan/coffee-shop/manage'], ['Keuangan: Pesantren', '/keuangan/pesantren/manage'],
-      ['Stok Gudang', '/gudang/manage'], ['Inventaris Aset', '/inventaris/manage'],
-      ['Kritik & Saran', '/kritik-saran/manage'], ['Kontak', '/kontak/manage'],
-      ['Izin Penelitian (Kelola)', '/izin-penelitian/manage'],
-      ['Tamu', '/tamu/manage'], ['Donasi', '/donasi/manage']
+      ['Meeting Zoom', 'https://us06web.zoom.us/j/82149988684?pwd=VWNHcjNkdDBzTkpzSGt1bmtocllMdz09', '📹', 'Gabung rapat daring via Zoom'],
+      ['Presensi', '/presensi/manage', '✅', 'Pantau dan kelola kehadiran harian'],
+      ['Agenda', '/agenda/manage', '📅', 'Atur jadwal kegiatan dan acara pesantren'],
+      ['Kritik & Saran', '/kritik-saran/manage', '💬', 'Lihat masukan dari warga pesantren'],
+      ['Izin Penelitian', '/izin-penelitian/manage', '📋', 'Kelola permohonan izin penelitian'],
+      ['Tamu', '/tamu/manage', '🤝', 'Data kunjungan tamu pesantren'],
+      ['Donasi', '/donasi/manage', '💝', 'Kelola donasi dan bantuan masuk']
     ],
     staff_admin: [
-      ['Presensi', '/presensi/manage'],
-      ['Agenda', '/agenda/manage'],
-      ['Data: Pengurus', '/data/pengurus'], ['Data: Karyawan/Asatidz', '/data/karyawan-asatidz'], ['Data: Santri', '/data/santri'], ['Data: Alumni', '/data/alumni'], ['Data: Keluarga Sam\'an', '/data/keluarga-saman'], ['Data: Donatur', '/data/donatur'],
-      ['Akademik: Jadwal', '/akademik/jadwal'], ['Akademik: Progress', '/akademik/progress'], ['Akademik: Rapor', '/akademik/rapor'],
-      ['Keuangan: Smart', '/keuangan/smart/manage'], ['Keuangan: Coffee Shop', '/keuangan/coffee-shop/manage'], ['Keuangan: Pesantren', '/keuangan/pesantren/manage'],
-      ['Stok Gudang', '/gudang/manage'], ['Inventaris Aset', '/inventaris/manage'],
-      ['Kritik & Saran', '/kritik-saran/manage'], ['Kontak', '/kontak/manage'],
-      ['Izin Penelitian (Kelola)', '/izin-penelitian/manage'],
-      ['Tamu', '/tamu/manage'], ['Donasi', '/donasi/manage']
+      ['Presensi', '/presensi/manage', '✅', 'Pantau dan kelola kehadiran harian'],
+      ['Agenda', '/agenda/manage', '📅', 'Atur jadwal kegiatan dan acara'],
+      ['Izin Penelitian', '/izin-penelitian/manage', '📋', 'Kelola permohonan izin penelitian'],
+      ['Tamu', '/tamu/manage', '🤝', 'Data kunjungan tamu pesantren'],
+      ['Donasi', '/donasi/manage', '💝', 'Kelola donasi dan bantuan masuk']
     ],
     staff_hr: [
-      ['Presensi', '/presensi/manage'],
-      ['Data: Pengurus', '/data/pengurus'], ['Data: Karyawan/Asatidz', '/data/karyawan-asatidz'], ['Data: Santri', '/data/santri'], ['Data: Alumni', '/data/alumni'], ['Data: Keluarga Sam\'an', '/data/keluarga-saman'], ['Data: Donatur', '/data/donatur'],
-      ['Akademik: Jadwal', '/akademik/jadwal'], ['Akademik: Progress', '/akademik/progress'], ['Akademik: Rapor', '/akademik/rapor'],
-      ['Keuangan: Smart', '/keuangan/smart/manage'], ['Keuangan: Coffee Shop', '/keuangan/coffee-shop/manage'], ['Keuangan: Pesantren', '/keuangan/pesantren/manage'],
-      ['Stok Gudang', '/gudang/manage'], ['Inventaris Aset', '/inventaris/manage'],
-      ['Kritik & Saran', '/kritik-saran/manage'], ['Kontak', '/kontak/manage'],
-      ['Izin Penelitian (Kelola)', '/izin-penelitian/manage'],
-      ['Tamu', '/tamu/manage'], ['Donasi', '/donasi/manage']
+      ['Presensi', '/presensi/manage', '✅', 'Pantau dan kelola kehadiran harian'],
+      ['Izin Penelitian', '/izin-penelitian/manage', '📋', 'Kelola permohonan izin penelitian'],
+      ['Tamu', '/tamu/manage', '🤝', 'Data kunjungan tamu pesantren'],
+      ['Donasi', '/donasi/manage', '💝', 'Kelola donasi dan bantuan masuk']
     ],
     karyawan_asatidz: [
-      ['Presensi', '/presensi/manage'],
-      ['Tamu', '/tamu/manage']
+      ['Presensi', '/presensi/manage', '✅', 'Catat dan lihat riwayat kehadiran Anda']
     ],
     santri: [
-      ['Progress Saya', '/akademik/progress'], ['Rapor Saya', '/akademik/rapor']
+      ['Progress Saya', '/akademik/progress', '📊', 'Lihat perkembangan akademik dan hafalan'],
+      ['Rapor Saya', `/akademik/rapor/santri/${u.id}`, '📝', 'Akses rapor dan nilai semester']
     ]
   }[u.role] || [];
+
+  // Build card-grid HTML for menu items
+  const menuCardsHtml = sections.length > 0 ? sections.map(([title, href, icon, desc]) => {
+    const isExternal = href.startsWith('http');
+    return `
+      <a href="${href}" ${isExternal ? 'target="_blank" rel="noopener"' : ''} style="
+        display:flex; flex-direction:column; align-items:center; text-align:center;
+        padding:24px 16px 20px; border-radius:var(--radius); border:1px solid var(--line);
+        background:var(--bg-elev); text-decoration:none; color:var(--text);
+        box-shadow:0 4px 14px rgba(7,48,28,.06);
+        transition:transform 200ms, box-shadow 200ms, border-color 200ms;
+        position:relative; overflow:hidden;
+      " onmouseover="this.style.transform='translateY(-4px)';this.style.boxShadow='0 12px 28px rgba(31,158,105,.15)';this.style.borderColor='var(--brand)'"
+         onmouseout="this.style.transform='';this.style.boxShadow='0 4px 14px rgba(7,48,28,.06)';this.style.borderColor='var(--line)'">
+        <div style="
+          font-size:2.2rem; width:56px; height:56px; display:flex; align-items:center; justify-content:center;
+          border-radius:16px; background:linear-gradient(135deg, var(--brand-soft), #e0f5eb);
+          margin-bottom:12px; box-shadow:0 4px 12px rgba(31,158,105,.1);
+        ">${icon}</div>
+        <div style="font-weight:700; font-size:0.95rem; margin-bottom:4px; color:var(--brand-700)">${title}</div>
+        <div style="font-size:0.82rem; color:var(--muted); line-height:1.4">${desc}</div>
+      </a>`;
+  }).join('') : '<div style="grid-column:1/-1;text-align:center;padding:20px" class="muted">Tidak ada menu khusus.</div>';
 
   // Unified Inbox for authorized roles
   let inboxHtml = '';
@@ -129,12 +140,29 @@ router.get('/dashboard', authRequired, async (req, res) => {
     </div>`;
   }
 
+  // Role label mapping for nicer display
+  const roleLabels = {
+    admin: 'Administrator',
+    pengurus: 'Pengurus',
+    staff_admin: 'Staff Admin',
+    staff_hr: 'Staff HR',
+    karyawan_asatidz: 'Karyawan / Asatidz',
+    santri: 'Santri'
+  };
+
   res.send(page('Dashboard', `
-    <div class="card">
-      <p>Assalamualaikum, <strong>${escapeHtml(u.name)}</strong> <span class="muted">(${escapeHtml(u.role)})</span></p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        ${sections.map(([t, h]) => `<a class="btn secondary" href="${h}">${t}</a>`).join(' ') || '<span class="muted">Tidak ada menu khusus.</span>'}
+    <div class="card" style="margin-bottom:20px">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <div style="width:50px;height:50px;border-radius:50%;background:linear-gradient(135deg,var(--brand),var(--brand-600));display:flex;align-items:center;justify-content:center;font-size:1.5rem;color:#fff;font-weight:bold;flex-shrink:0">${(u.name || '?')[0].toUpperCase()}</div>
+        <div>
+          <p style="margin:0;font-size:1.15rem"><strong>Assalamualaikum, ${escapeHtml(u.name)}</strong></p>
+          <p style="margin:2px 0 0;font-size:0.88rem" class="muted">${roleLabels[u.role] || u.role} — Semoga harimu penuh keberkahan 🤲</p>
+        </div>
       </div>
+    </div>
+
+    <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:8px">
+      ${menuCardsHtml}
     </div>
     ${inboxHtml}
   `, u));

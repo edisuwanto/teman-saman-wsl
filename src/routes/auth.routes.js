@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const { getPool } = require('../db/pool');
 const { signToken, getUserFromReq } = require('../middlewares/auth');
 const { loginLimiter, loginSlowdown } = require('../middlewares/security');
@@ -17,7 +17,7 @@ router.get('/login', (req, res) => {
           <div><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="username" placeholder="Masukkan email anda yang sudah terdaftar pada sistem."/></div>
           <div><label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••"/></div>
           <button class="btn" type="submit" aria-label="Masuk">Masuk</button>
-          <p class="muted">Keamanan data adalah prioritas kami. Portal ini didedikasikan sepenuhnya untuk operasional dan komunikasi tim Sam\\'an. Untuk melindungi informasi sensitif, hanya pengguna internal yang memiliki otorisasi yang diizinkan untuk masuk.</p>
+          <p class="muted">Keamanan data adalah prioritas kami. Portal ini didedikasikan sepenuhnya untuk operasional dan komunikasi tim Sam'an. Untuk melindungi informasi sensitif, hanya pengguna internal yang memiliki otorisasi yang diizinkan untuk masuk.</p>
           <p class="muted">Pastikan Anda memasukkan email dan kata sandi resmi untuk akses yang aman.</p>
 
         </div>

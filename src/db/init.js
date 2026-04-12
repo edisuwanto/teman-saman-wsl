@@ -1,5 +1,5 @@
 const mysql = require('mysql2/promise');
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const { DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME } = require('../config/env');
 const { db, createPoolConnection } = require('./pool');
 
@@ -555,3 +555,16 @@ async function initDatabase() {
 }
 
 module.exports = { initDatabase, addColIfMissing, addCommonCols };
+
+// Eksekusi otomatis jika file dijalankan langsung dari terminal (node src/db/init.js)
+if (require.main === module) {
+  initDatabase()
+    .then(() => {
+      console.log('Inisialisasi selesai. Aplikasi siap digunakan!');
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('Terjadi kesalahan saat inisialisasi database:', err);
+      process.exit(1);
+    });
+}

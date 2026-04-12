@@ -2,18 +2,18 @@ const express = require('express');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const { getPool } = require('../db/pool');
-const { authRequired, requireRoles } = require('../middlewares/auth');
+const { authRequired, requireRoles, getUserFromReq } = require('../middlewares/auth');
 const { page, escapeHtml, monthOptions, MONTHS } = require('../ui/ui');
 const { kelasOpts, keputusanLabels, sikapLabels, raporFormStyle, raporFormScript, raporFormSections } = require('./rapor-helpers');
 
 // --- JADWAL PELAJARAN ---
 
-router.get('/akademik/jadwal', authRequired, requireRoles('admin', 'pengurus', 'staff_admin', 'santri', 'karyawan_asatidz'), async (req, res) => {
+router.get('/akademik/jadwal', async (req, res) => {
   const pool = getPool();
-  const user = req.user;
-  const canEdit = ['admin', 'pengurus', 'staff_admin'].includes(user.role);
+  const user = req.user || getUserFromReq(req);
+  const canEdit = user && ['admin', 'pengurus', 'staff_admin'].includes(user.role);
   const { tahunjaran, semester } = req.query;
 
   let q = 'SELECT * FROM jadwal_pelajaran WHERE 1=1';
@@ -532,42 +532,7 @@ router.get('/akademik/rapor', authRequired, requireRoles('admin', 'pengurus', 's
   const isSantri = user.role === 'santri';
 
   if (isSantri) {
-    let rows = [];
-    // Find santri record
-    let sid = null;
-    if (user.no_identitas) { const [[f]] = await pool.query('SELECT id FROM santri WHERE no_identitas=?', [user.no_identitas]); if (f) sid = f.id; }
-    if (!sid) { const [[f]] = await pool.query('SELECT id FROM santri WHERE user_id=?', [user.id]); if (f) sid = f.id; }
-    if (!sid) { const [[f]] = await pool.query('SELECT id FROM santri WHERE nama=?', [user.name]); if (f) sid = f.id; }
-    if (sid) { [rows] = await pool.query('SELECT * FROM rapor_santri WHERE id_santri=? AND status_rapor="terkirim" ORDER BY tahun_ajaran DESC, FIELD(semester,"ganjil","genap")', [sid]); }
-    if (rows.length === 0) { [rows] = await pool.query('SELECT * FROM rapor_santri WHERE nama_santri=? AND status_rapor="terkirim" ORDER BY tahun_ajaran DESC, FIELD(semester,"ganjil","genap")', [user.name]); }
-
-    const statusBadge = s => {
-      const c = s === 'terkirim' ? '#16a34a' : s === 'tersimpan' ? '#2563eb' : '#a3a3a3';
-      return `<span style="background:${c};color:#fff;padding:2px 10px;border-radius:8px;font-size:.85rem">${s.charAt(0).toUpperCase() + s.slice(1)}</span>`;
-    };
-
-    const listHtml = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
-        <h3>Rapor Santri</h3>
-      </div>
-      <div class="card"><div style="overflow:auto">
-        <table><thead><tr>
-          <th>Nama Santri</th><th>No Induk</th><th>Kelas</th><th>Semester</th><th>Tahun Ajaran</th><th>Rata-rata Mapel</th><th>Rata-rata Hafalan</th><th>Status</th><th>Aksi</th>
-        </tr></thead><tbody>
-        ${rows.length ? rows.map(r => `<tr>
-          <td>${escapeHtml(r.nama_santri)}</td><td>${escapeHtml(r.no_induk_santri || '-')}</td><td>${escapeHtml(r.kelas || '-')}</td>
-          <td>${r.semester ? r.semester.charAt(0).toUpperCase() + r.semester.slice(1) : '-'}</td><td>${escapeHtml(r.tahun_ajaran || '-')}</td>
-          <td>${r.rata_rata_mapel != null ? Number(r.rata_rata_mapel).toFixed(2) : '-'}</td>
-          <td>${r.rata_rata_hafalan != null ? Number(r.rata_rata_hafalan).toFixed(2) : '-'}</td>
-          <td>${statusBadge(r.status_rapor)}</td>
-          <td style="white-space:nowrap">
-            <a class="btn secondary" style="padding:4px 8px;font-size:.85rem" href="/akademik/rapor/${r.id_rapor}">Lihat</a>
-          </td>
-        </tr>`).join('') : '<tr><td colspan="9" class="muted">Belum ada data rapor.</td></tr>'}
-        </tbody></table>
-      </div></div>`;
-
-    res.send(page('Rapor Santri', listHtml, user));
+    return res.redirect('/akademik/rapor/santri/' + user.id);
   } else {
     // Admin View: List Santri Accounts
     const [santriUsers] = await pool.query(`
@@ -615,14 +580,23 @@ router.get('/akademik/rapor', authRequired, requireRoles('admin', 'pengurus', 's
   }
 });
 
-router.get('/akademik/rapor/santri/:userId', authRequired, requireRoles('admin', 'pengurus', 'staff_admin'), async (req, res) => {
+router.get('/akademik/rapor/santri/:userId', authRequired, requireRoles('admin', 'pengurus', 'staff_admin', 'santri'), async (req, res) => {
   const pool = getPool();
   const userId = req.params.userId;
+  const user = req.user;
+  const isSantri = user.role === 'santri';
+
+  if (isSantri && String(user.id) !== String(userId)) {
+    return res.redirect('/dashboard');
+  }
   
   const [[santriUser]] = await pool.query('SELECT * FROM users WHERE id=?', [userId]);
-  if (!santriUser) return res.redirect('/akademik/rapor');
+  if (!santriUser) return res.redirect(isSantri ? '/dashboard' : '/akademik/rapor');
 
-  let q = 'SELECT * FROM rapor_santri WHERE id_santri IN (SELECT id FROM santri WHERE user_id=? OR no_identitas=?) OR nama_santri=? ORDER BY updated_at DESC LIMIT 200';
+  let q = 'SELECT * FROM rapor_santri WHERE (id_santri IN (SELECT id FROM santri WHERE user_id=? OR no_identitas=?) OR nama_santri=?)';
+  if (isSantri) q += ' AND status_rapor="terkirim"';
+  q += ' ORDER BY updated_at DESC LIMIT 200';
+  
   const [rows] = await pool.query(q, [userId, santriUser.no_identitas || '', santriUser.name]);
 
   const statusBadge = s => {
@@ -634,8 +608,8 @@ router.get('/akademik/rapor/santri/:userId', authRequired, requireRoles('admin',
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
       <h3>Daftar Rapor — ${escapeHtml(santriUser.name)}</h3>
       <div style="display:flex; gap:8px">
-        <a class="btn secondary" href="/akademik/rapor">Kembali</a>
-        <a class="btn" href="/akademik/rapor/create?santriId=${santriUser.id}">+ Input Rapor</a>
+        <a class="btn secondary" href="${isSantri ? '/dashboard' : '/akademik/rapor'}">Kembali</a>
+        ${!isSantri ? `<a class="btn" href="/akademik/rapor/create?santriId=${santriUser.id}">+ Input Rapor</a>` : ''}
       </div>
     </div>
     <div class="card"><div style="overflow:auto">
@@ -651,7 +625,7 @@ router.get('/akademik/rapor/santri/:userId', authRequired, requireRoles('admin',
         <td>${statusBadge(r.status_rapor)}</td>
         <td style="white-space:nowrap">
           <a class="btn secondary" style="padding:4px 8px;font-size:.85rem" href="/akademik/rapor/${r.id_rapor}">Lihat</a>
-          <a class="btn secondary" style="padding:4px 8px;font-size:.85rem" href="/akademik/rapor/${r.id_rapor}/edit">Edit</a>
+          ${!isSantri ? `<a class="btn secondary" style="padding:4px 8px;font-size:.85rem" href="/akademik/rapor/${r.id_rapor}/edit">Edit</a>` : ''}
         </td>
       </tr>`).join('') : '<tr><td colspan="7" class="muted">Belum ada data rapor untuk santri ini.</td></tr>'}
       </tbody></table>
@@ -725,8 +699,7 @@ router.get('/akademik/rapor/create', authRequired, requireRoles('admin', 'pengur
   <div style="max-width:900px;margin:0 auto">
     ${raporFormSections({ _santriSelect: santriSelect })}
     <div class="card section" style="display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn secondary" onclick="submitRapor('draft')">💾 Simpan Draft</button>
-      <button class="btn" style="background:#16a34a;border-color:#15803d;color:#fff" onclick="submitRapor('tersimpan')">✅ Simpan & Lanjut ke Pratinjau</button>
+      <button type="button" class="btn" style="background:#16a34a;border-color:#15803d;color:#fff" onclick="submitRapor('tersimpan')">💾 Simpan Data Rapor</button>
       <a class="btn secondary" href="/akademik/rapor">Batal</a>
     </div>
     <div id="formMsg"></div>
@@ -739,7 +712,16 @@ router.get('/akademik/rapor/create', authRequired, requireRoles('admin', 'pengur
 
 router.post('/akademik/rapor/create', authRequired, requireRoles('admin', 'pengurus', 'staff_admin'), async (req, res) => {
   const pool = getPool();
-  const { id_santri, nama_santri, no_induk_santri, kelas, semester, tahun_ajaran, status_rapor, mapel, hafalan } = req.body;
+  const {
+    id_santri, nama_santri, no_induk_santri, kelas, semester, tahun_ajaran, status_rapor,
+    nama_musyrif, nama_mudir, tanggal_rapor,
+    total_hari_efektif, jumlah_hadir, jumlah_sakit, jumlah_izin, jumlah_alfa,
+    sikap_spiritual, sikap_sosial, catatan_akhlak,
+    target_hafalan, capaian_hafalan, total_hafalan_keseluruhan, catatan_hafalan,
+    catatan_musyrif, catatan_mudir, keputusan, kelas_selanjutnya, peringkat, jumlah_siswa_kelas,
+    mapel, hafalan, ekskul, prestasi
+  } = req.body;
+
   try {
     // Check duplicate
     const [dup] = await pool.query('SELECT id_rapor FROM rapor_santri WHERE id_santri=? AND semester=? AND tahun_ajaran=?', [id_santri, semester, tahun_ajaran]);
@@ -752,17 +734,34 @@ router.post('/akademik/rapor/create', authRequired, requireRoles('admin', 'pengu
     const avgHafalan = hafalanAvgs.length ? (hafalanAvgs.reduce((a, b) => a + b, 0) / hafalanAvgs.length) : null;
 
     let finalIdSantri = id_santri;
-    if (typeof finalIdSantri === 'string' && finalIdSantri.startsWith('u')) finalIdSantri = null;
+    let targetUserId = null;
+    if (typeof finalIdSantri === 'string' && finalIdSantri.startsWith('u')) {
+      targetUserId = finalIdSantri.slice(1);
+      finalIdSantri = null;
+    } else if (finalIdSantri) {
+      const [[santriRow]] = await pool.query('SELECT user_id FROM santri WHERE id=?', [finalIdSantri]);
+      if (santriRow) targetUserId = santriRow.user_id;
+    }
 
     const [result] = await pool.query(
-      'INSERT INTO rapor_santri (id_santri,nama_santri,no_induk_santri,kelas,semester,tahun_ajaran,rata_rata_mapel,rata_rata_hafalan,status_rapor,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [finalIdSantri || null, nama_santri, no_induk_santri || null, kelas, semester, tahun_ajaran, avgMapel, avgHafalan, status_rapor || 'draft', req.user.id]
+      `INSERT INTO rapor_santri (
+        id_santri, nama_santri, no_induk_santri, kelas, semester, tahun_ajaran, rata_rata_mapel, rata_rata_hafalan, status_rapor, created_by,
+        nama_musyrif, nama_mudir, tanggal_rapor, total_hari_efektif, jumlah_hadir, jumlah_sakit, jumlah_izin, jumlah_alfa,
+        sikap_spiritual, sikap_sosial, catatan_akhlak, target_hafalan, capaian_hafalan, total_hafalan_keseluruhan, catatan_hafalan,
+        catatan_musyrif, catatan_mudir, keputusan, kelas_selanjutnya, peringkat, jumlah_siswa_kelas
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        finalIdSantri || null, nama_santri, no_induk_santri || null, kelas, semester, tahun_ajaran, avgMapel, avgHafalan, status_rapor || 'draft', req.user.id,
+        nama_musyrif || null, nama_mudir || null, tanggal_rapor || null, total_hari_efektif || 0, jumlah_hadir || 0, jumlah_sakit || 0, jumlah_izin || 0, jumlah_alfa || 0,
+        sikap_spiritual || null, sikap_sosial || null, catatan_akhlak || null, target_hafalan || null, capaian_hafalan || null, total_hafalan_keseluruhan || null, catatan_hafalan || null,
+        catatan_musyrif || null, catatan_mudir || null, keputusan || 'belum_ditentukan', kelas_selanjutnya || null, peringkat || null, jumlah_siswa_kelas || null
+      ]
     );
     const raporId = result.insertId;
 
     for (const m of (mapel || [])) {
       if (!m.nama) continue;
-      await pool.query('INSERT INTO rapor_santri_mapel (id_rapor,nama_mata_pelajaran,nilai_angka,nilai_huruf) VALUES (?,?,?,?)', [raporId, m.nama, m.angka, m.huruf || null]);
+      await pool.query('INSERT INTO rapor_santri_mapel (id_rapor,nama_mata_pelajaran,nilai_angka,nilai_huruf,kkm,capaian_kompetensi) VALUES (?,?,?,?,?,?)', [raporId, m.nama, m.angka, m.huruf || null, m.kkm || 70, m.capaian || null]);
     }
     for (const h of (hafalan || [])) {
       if (!h.juz) continue;
@@ -770,9 +769,17 @@ router.post('/akademik/rapor/create', authRequired, requireRoles('admin', 'pengu
       const avg = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length) : null;
       await pool.query('INSERT INTO rapor_santri_hafalan (id_rapor,juz,murotal,kelancaran,tajwid,adab,rata_rata) VALUES (?,?,?,?,?,?,?)', [raporId, h.juz, h.murotal, h.kelancaran, h.tajwid, h.adab, avg]);
     }
+    for (const e of (ekskul || [])) {
+      if (!e.nama) continue;
+      await pool.query('INSERT INTO rapor_santri_ekskul (id_rapor,nama_ekskul,nilai,keterangan) VALUES (?,?,?,?)', [raporId, e.nama, e.nilai || null, e.keterangan || null]);
+    }
+    for (const p of (prestasi || [])) {
+      if (!p.nama) continue;
+      await pool.query('INSERT INTO rapor_santri_prestasi (id_rapor,nama_prestasi,tingkat,peringkat) VALUES (?,?,?,?)', [raporId, p.nama, p.tingkat || null, p.peringkat || null]);
+    }
 
     const statusLabel = status_rapor === 'terkirim' ? 'dikirim' : status_rapor === 'tersimpan' ? 'disimpan' : 'disimpan sebagai draft';
-    res.json({ ok: true, raporId, message: `Rapor berhasil ${statusLabel}.` });
+    res.json({ ok: true, raporId, targetUserId, message: `Rapor berhasil ${statusLabel}.` });
   } catch (e) {
     console.error(e);
     res.json({ ok: false, error: e.message });
@@ -803,6 +810,8 @@ router.get('/akademik/rapor/:id', authRequired, requireRoles('admin', 'pengurus'
 
   const [mapel] = await pool.query('SELECT * FROM rapor_santri_mapel WHERE id_rapor=? ORDER BY id', [rapor.id_rapor]);
   const [hafalan] = await pool.query('SELECT * FROM rapor_santri_hafalan WHERE id_rapor=? ORDER BY id', [rapor.id_rapor]);
+  const [ekskul] = await pool.query('SELECT * FROM rapor_santri_ekskul WHERE id_rapor=? ORDER BY id', [rapor.id_rapor]).catch(()=>[[]]);
+  const [prestasi] = await pool.query('SELECT * FROM rapor_santri_prestasi WHERE id_rapor=? ORDER BY id', [rapor.id_rapor]).catch(()=>[[]]);
 
   const isAdmin = ['admin', 'pengurus', 'staff_admin'].includes(user.role);
   const isSent = rapor.status_rapor === 'terkirim';
@@ -811,75 +820,179 @@ router.get('/akademik/rapor/:id', authRequired, requireRoles('admin', 'pengurus'
   const statusBadge = s => { const c = s === 'terkirim' ? '#16a34a' : s === 'tersimpan' ? '#2563eb' : '#a3a3a3'; return `<span style="background:${c};color:#fff;padding:4px 14px;border-radius:10px;font-size:.85rem;font-weight:700;letter-spacing:.3px">${s.charAt(0).toUpperCase() + s.slice(1)}</span>`; };
   const gradeColor = v => { if (v == null) return ''; const n = Number(v); if (n >= 85) return 'color:#16a34a;font-weight:700'; if (n >= 75) return 'color:#2563eb;font-weight:700'; if (n >= 65) return 'color:#b88716;font-weight:700'; return 'color:#c94040;font-weight:700'; };
   const gradeBadge = h => { if (!h) return '-'; const map = { A: '#16a34a', B: '#2563eb', C: '#b88716', D: '#c94040', E: '#991b1b' }; const bg = map[h.toUpperCase()] || '#a3a3a3'; return `<span style="background:${bg};color:#fff;padding:2px 10px;border-radius:8px;font-size:.85rem;font-weight:700">${escapeHtml(h)}</span>`; };
+  const sikapLabel = val => { switch(val){ case 'A': return 'A - Sangat Baik'; case 'B': return 'B - Baik'; case 'C': return 'C - Cukup'; case 'D': return 'D - Perlu Bimbingan'; default: return '-'; } };
+  const formatYMD = d => { if(!d) return ''; try{ const dt=new Date(d); return isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0,10); }catch(e){return '';} };
+  const formatText = text => text ? escapeHtml(text).replace(/\r?\n/g, '<br>') : '-';
 
   const html = `
     <style>
-      .rapor-card { max-width:850px; margin:0 auto; }
-      .rapor-header { text-align:center; padding:28px 20px 20px; border-bottom:3px double var(--brand); margin-bottom:20px; }
-      .rapor-header .institution { font-size:1.1rem; font-weight:700; color:var(--brand); letter-spacing:.5px; margin-bottom:4px; }
-      .rapor-header .title { font-size:1.5rem; font-weight:800; color:var(--text); margin:4px 0; }
-      .rapor-header .subtitle { color:var(--muted); font-size:.95rem; }
-      .rapor-identity { display:grid; grid-template-columns:1fr 1fr; gap:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-bottom:20px; background:var(--bg); }
-      .rapor-identity .id-row { display:flex; justify-content:space-between; padding:10px 16px; border-bottom:1px solid var(--line); }
-      .rapor-identity .id-row:last-child { border-bottom:none; }
-      .rapor-identity .id-label { color:var(--muted); font-size:.9rem; font-weight:600; }
-      .rapor-identity .id-value { font-weight:700; font-size:.95rem; }
-      .rapor-section-title { font-size:1.1rem; font-weight:700; margin:24px 0 10px; padding-bottom:6px; border-bottom:2px solid var(--line); }
-      .rapor-avg { text-align:right; font-weight:800; font-size:1.05rem; padding:10px 0; }
-      .rapor-actions { margin-top:24px; padding-top:20px; border-top:2px solid var(--line); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+      .section{margin-bottom:16px}
+      table th,table td{padding:8px;text-align:left;border-bottom:1px solid var(--line)}
+      table{width:100%;border-collapse:collapse}
+      table th{background:var(--bg);font-weight:600}
+      .sec-title{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+      .sec-title h3{margin:0}
+      .sec-icon{font-size:1.3rem}
+      .readonly-val { background: var(--bg-subtle); padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; min-height: 38px; display:flex; align-items:center; }
+      @media print { header, footer, nav, .no-print { display:none !important; } body{background:#fff} }
       .rapor-sent-banner { background:linear-gradient(135deg, #dcfce7 0%, #f0fdf4 100%); border:1px solid #86efac; border-radius:12px; padding:16px 20px; margin-bottom:20px; display:flex; align-items:center; gap:12px; }
       .rapor-preview-banner { background:linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%); border:1px solid #93c5fd; border-radius:12px; padding:16px 20px; margin-bottom:20px; display:flex; align-items:center; gap:12px; }
-      @media print { header, footer, nav, .rapor-actions, .no-print { display:none !important; } .rapor-card { max-width:100%; box-shadow:none; border:none; } }
     </style>
-    <div class="card rapor-card">
-      ${isSent ? `<div class="rapor-sent-banner"><div style="font-size:2rem">✅</div><div><div style="font-weight:700;color:#166534">Rapor telah dikirim ke ${escapeHtml(rapor.nama_santri)}</div><div style="color:#15803d;font-size:.9rem;margin-top:2px">Santri dapat melihat rapor ini melalui akun mereka di menu Rapor Santri.</div></div></div>` : ''}
-      ${isSaved ? `<div class="rapor-preview-banner"><div style="font-size:2rem">📋</div><div><div style="font-weight:700;color:#1e40af">Pratinjau Rapor — Siap untuk dikirim</div><div style="color:#2563eb;font-size:.9rem;margin-top:2px">Periksa kembali data di bawah ini sebelum mengirim rapor ke santri.</div></div></div>` : ''}
-      ${isDraft ? `<div class="rapor-preview-banner" style="background:linear-gradient(135deg,#f5f5f5,#fafafa);border-color:#d4d4d4"><div style="font-size:2rem">📝</div><div><div style="font-weight:700;color:#525252">Draft Rapor — Belum dikirim</div><div style="color:#737373;font-size:.9rem;margin-top:2px">Rapor ini masih berstatus draft. Edit dan simpan untuk melanjutkan ke pratinjau.</div></div></div>` : ''}
-
+    <div style="max-width:900px;margin:0 auto" id="raporDetailContent">
+      ${isAdmin && isSent ? `<div class="rapor-sent-banner no-print"><div style="font-size:2rem">✅</div><div><div style="font-weight:700;color:#166534">Rapor telah dikirim ke ${escapeHtml(rapor.nama_santri)}</div><div style="color:#15803d;font-size:.9rem;margin-top:2px">Santri dapat melihat rapor ini melalui akun mereka di menu Rapor Santri.</div></div></div>` : ''}
+      ${isAdmin && isSaved ? `<div class="rapor-preview-banner no-print"><div style="font-size:2rem">📋</div><div><div style="font-weight:700;color:#1e40af">Pratinjau Rapor — Siap untuk dikirim</div><div style="color:#2563eb;font-size:.9rem;margin-top:2px">Periksa kembali data di bawah ini sebelum mengirim rapor ke santri.</div></div></div>` : ''}
+      ${isAdmin && isDraft ? `<div class="rapor-preview-banner no-print" style="background:linear-gradient(135deg,#f5f5f5,#fafafa);border-color:#d4d4d4"><div style="font-size:2rem">📝</div><div><div style="font-weight:700;color:#525252">Draft Rapor — Belum dikirim</div><div style="color:#737373;font-size:.9rem;margin-top:2px">Rapor ini masih berstatus draft. Edit dan simpan untuk melanjutkan ke pratinjau.</div></div></div>` : ''}
+      
       <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px">
-        <div style="display:flex;align-items:center;gap:10px">${statusBadge(rapor.status_rapor)}</div>
+        <div style="display:flex;align-items:center;gap:10px">${isAdmin ? statusBadge(rapor.status_rapor) : ''}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${isAdmin ? `<a class="btn secondary" style="padding:6px 14px;font-size:.85rem" href="/akademik/rapor/${rapor.id_rapor}/edit">✏️ Edit</a>` : ''}
-          <button class="btn secondary" style="padding:6px 14px;font-size:.85rem" onclick="window.print()">🖨️ Cetak</button>
+          <button class="btn secondary" style="padding:6px 14px;font-size:.85rem" onclick="downloadWord()">📄 Download Word</button>
         </div>
       </div>
 
-      <div class="rapor-header">
-        <div class="institution">PESANTREN SAM'AN CINTA QURAN</div>
-        <div class="title">${isSent ? 'RAPOR SANTRI' : '📋 PRATINJAU RAPOR SANTRI'}</div>
-        <div class="subtitle">Semester ${rapor.semester ? rapor.semester.charAt(0).toUpperCase() + rapor.semester.slice(1) : '-'} — Tahun Ajaran ${escapeHtml(rapor.tahun_ajaran || '-')}</div>
+    <!-- Section 1: Identitas -->
+    <div class="card section"><div class="sec-title"><span class="sec-icon">👤</span><h3>Identitas Santri</h3></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+        <div><label>Nama Santri</label><div class="readonly-val">${escapeHtml(rapor.nama_santri)}</div></div>
+        <div><label>No Induk</label><div class="readonly-val">${escapeHtml(rapor.no_induk_santri || '-')}</div></div>
+        <div><label>Kelas</label><div class="readonly-val">${escapeHtml(rapor.kelas || '-')}</div></div>
+        <div><label>Semester</label><div class="readonly-val">${rapor.semester ? rapor.semester.charAt(0).toUpperCase() + rapor.semester.slice(1) : '-'}</div></div>
+        <div><label>Tahun Ajaran</label><div class="readonly-val">${escapeHtml(rapor.tahun_ajaran || '-')}</div></div>
+        <div><label>Musyrif/Musyrifah</label><div class="readonly-val">${escapeHtml(rapor.nama_musyrif || '-')}</div></div>
+        <div><label>Mudir Pesantren</label><div class="readonly-val">${escapeHtml(rapor.nama_mudir || '-')}</div></div>
+        <div><label>Tanggal Rapor</label><div class="readonly-val">${rapor.tanggal_rapor ? formatYMD(rapor.tanggal_rapor) : '-'}</div></div>
       </div>
+    </div>
 
-      <div class="rapor-identity">
-        <div class="id-row"><span class="id-label">Nama Santri</span><span class="id-value">${escapeHtml(rapor.nama_santri)}</span></div>
-        <div class="id-row"><span class="id-label">No Induk</span><span class="id-value">${escapeHtml(rapor.no_induk_santri || '-')}</span></div>
-        <div class="id-row"><span class="id-label">Kelas</span><span class="id-value">${escapeHtml(rapor.kelas || '-')}</span></div>
-        <div class="id-row"><span class="id-label">Semester</span><span class="id-value">${rapor.semester ? rapor.semester.charAt(0).toUpperCase() + rapor.semester.slice(1) : '-'}</span></div>
-        <div class="id-row"><span class="id-label">Tahun Ajaran</span><span class="id-value">${escapeHtml(rapor.tahun_ajaran || '-')}</span></div>
-        <div class="id-row"><span class="id-label">Status</span><span class="id-value">${statusBadge(rapor.status_rapor)}</span></div>
+    <!-- Section 2: Kehadiran -->
+    <div class="card section"><div class="sec-title"><span class="sec-icon">📅</span><h3>Kehadiran</h3></div>
+      <div class="grid" style="grid-template-columns:repeat(5,1fr);gap:10px">
+        <div><label>Hari Efektif</label><div class="readonly-val">${rapor.total_hari_efektif || 0}</div></div>
+        <div><label>Hadir</label><div class="readonly-val">${rapor.jumlah_hadir || 0}</div></div>
+        <div><label>Sakit</label><div class="readonly-val">${rapor.jumlah_sakit || 0}</div></div>
+        <div><label>Izin</label><div class="readonly-val">${rapor.jumlah_izin || 0}</div></div>
+        <div><label>Alfa</label><div class="readonly-val">${rapor.jumlah_alfa || 0}</div></div>
       </div>
+    </div>
 
-      ${mapel.length ? `
-      <div class="rapor-section-title">📚 Nilai Mata Pelajaran</div>
-      <div style="overflow:auto"><table><thead><tr><th style="width:50px">No</th><th>Mata Pelajaran</th><th style="width:100px">Nilai Angka</th><th style="width:100px">Nilai Huruf</th></tr></thead><tbody>
-      ${mapel.map((m, i) => `<tr><td>${i + 1}</td><td style="font-weight:600">${escapeHtml(m.nama_mata_pelajaran)}</td><td style="${gradeColor(m.nilai_angka)}">${m.nilai_angka ?? '-'}</td><td>${gradeBadge(m.nilai_huruf)}</td></tr>`).join('')}
+    <!-- Section 3: Sikap/Akhlak -->
+    <div class="card section"><div class="sec-title"><span class="sec-icon">🕌</span><h3>Penilaian Sikap / Akhlak</h3></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+        <div><label>Sikap Spiritual</label><div class="readonly-val">${sikapLabel(rapor.sikap_spiritual)}</div></div>
+        <div><label>Sikap Sosial</label><div class="readonly-val">${sikapLabel(rapor.sikap_sosial)}</div></div>
+        <div style="grid-column:span 2"><label>Catatan Akhlak</label><div class="readonly-val" style="min-height:60px;align-items:start">${formatText(rapor.catatan_akhlak)}</div></div>
+      </div>
+    </div>
+
+    <!-- Section 4: Mata Pelajaran -->
+    <div class="card section"><div class="sec-title"><span class="sec-icon">📚</span><h3>Nilai Mata Pelajaran</h3></div>
+      <div style="overflow:auto"><table><thead><tr><th>Nama Mata Pelajaran</th><th>KKM</th><th>Nilai Angka</th><th>Nilai Huruf</th><th>Capaian Kompetensi</th></tr></thead><tbody>
+      ${mapel.length ? mapel.map(m => `<tr><td>${escapeHtml(m.nama_mata_pelajaran)}</td><td>${m.kkm ?? 70}</td><td style="${gradeColor(m.nilai_angka)}">${m.nilai_angka ?? '-'}</td><td>${gradeBadge(m.nilai_huruf)}</td><td>${formatText(m.capaian_kompetensi)}</td></tr>`).join('') : '<tr><td colspan="5" class="muted" style="text-align:center">Belum ada data</td></tr>'}
       </tbody></table></div>
-      <div class="rapor-avg">Rata-rata Mata Pelajaran: <span style="font-size:1.15rem">${rapor.rata_rata_mapel != null ? Number(rapor.rata_rata_mapel).toFixed(2) : '-'}</span></div>` : '<p class="muted" style="text-align:center;padding:16px">Tidak ada data mata pelajaran.</p>'}
+      <div style="margin-top:10px;text-align:right;font-weight:700">Rata-rata: <span style="font-size:1.1rem;color:var(--brand)">${rapor.rata_rata_mapel != null ? Number(rapor.rata_rata_mapel).toFixed(2) : '-'}</span></div>
+    </div>
 
-      ${hafalan.length ? `
-      <div class="rapor-section-title">📖 Nilai Hafalan Al-Quran</div>
+    <!-- Section 5: Hafalan -->
+    <div class="card section"><div class="sec-title"><span class="sec-icon">📖</span><h3>Nilai Hafalan Al-Quran</h3></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px">
+        <div><label>Target Hafalan</label><div class="readonly-val">${escapeHtml(rapor.target_hafalan || '-')}</div></div>
+        <div><label>Capaian Hafalan</label><div class="readonly-val">${escapeHtml(rapor.capaian_hafalan || '-')}</div></div>
+        <div><label>Total Keseluruhan</label><div class="readonly-val">${escapeHtml(rapor.total_hafalan_keseluruhan || '-')}</div></div>
+      </div>
       <div style="overflow:auto"><table><thead><tr><th>Juz</th><th>Murotal</th><th>Kelancaran</th><th>Tajwid</th><th>Adab</th><th>Rata-rata</th></tr></thead><tbody>
-      ${hafalan.map(h => `<tr><td style="font-weight:600">${escapeHtml(h.juz)}</td><td style="${gradeColor(h.murotal)}">${h.murotal ?? '-'}</td><td style="${gradeColor(h.kelancaran)}">${h.kelancaran ?? '-'}</td><td style="${gradeColor(h.tajwid)}">${h.tajwid ?? '-'}</td><td style="${gradeColor(h.adab)}">${h.adab ?? '-'}</td><td style="font-weight:700">${h.rata_rata != null ? Number(h.rata_rata).toFixed(2) : '-'}</td></tr>`).join('')}
+      ${hafalan.length ? hafalan.map(h => `<tr><td>${escapeHtml(h.juz)}</td><td style="${gradeColor(h.murotal)}">${h.murotal ?? '-'}</td><td style="${gradeColor(h.kelancaran)}">${h.kelancaran ?? '-'}</td><td style="${gradeColor(h.tajwid)}">${h.tajwid ?? '-'}</td><td style="${gradeColor(h.adab)}">${h.adab ?? '-'}</td><td style="font-weight:700">${h.rata_rata != null ? Number(h.rata_rata).toFixed(2) : '-'}</td></tr>`).join('') : '<tr><td colspan="6" class="muted" style="text-align:center">Belum ada data</td></tr>'}
       </tbody></table></div>
-      <div class="rapor-avg">Rata-rata Hafalan: <span style="font-size:1.15rem">${rapor.rata_rata_hafalan != null ? Number(rapor.rata_rata_hafalan).toFixed(2) : '-'}</span></div>` : '<p class="muted" style="text-align:center;padding:16px">Tidak ada data hafalan.</p>'}
+      <div style="margin-top:10px;text-align:right;font-weight:700">Rata-rata Hafalan: <span style="font-size:1.1rem;color:var(--brand)">${rapor.rata_rata_hafalan != null ? Number(rapor.rata_rata_hafalan).toFixed(2) : '-'}</span></div>
+      <div style="margin-top:10px"><label>Catatan Hafalan</label><div class="readonly-val" style="min-height:50px;align-items:start">${formatText(rapor.catatan_hafalan)}</div></div>
+    </div>
 
-      <div class="rapor-actions no-print">
+    <!-- Section 6: Ekstrakurikuler -->
+    <div class="card section"><div class="sec-title"><span class="sec-icon">🏅</span><h3>Ekstrakurikuler</h3></div>
+      <div style="overflow:auto"><table><thead><tr><th>Nama Kegiatan</th><th>Nilai</th><th>Keterangan</th></tr></thead><tbody>
+      ${ekskul.length ? ekskul.map(e => `<tr><td>${escapeHtml(e.nama_ekskul)}</td><td>${escapeHtml(e.nilai || '-')}</td><td>${escapeHtml(e.keterangan || '-')}</td></tr>`).join('') : '<tr><td colspan="3" class="muted" style="text-align:center">Belum ada data</td></tr>'}
+      </tbody></table></div>
+    </div>
+
+    <!-- Section 7: Prestasi -->
+    <div class="card section"><div class="sec-title"><span class="sec-icon">🏆</span><h3>Prestasi</h3></div>
+      <div style="overflow:auto"><table><thead><tr><th>Nama Prestasi</th><th>Tingkat</th><th>Peringkat</th></tr></thead><tbody>
+      ${prestasi.length ? prestasi.map(p => `<tr><td>${escapeHtml(p.nama_prestasi)}</td><td>${escapeHtml(p.tingkat || '-')}</td><td>${escapeHtml(p.peringkat || '-')}</td></tr>`).join('') : '<tr><td colspan="3" class="muted" style="text-align:center">Belum ada data</td></tr>'}
+      </tbody></table></div>
+    </div>
+
+    <!-- Section 8: Catatan & Keputusan -->
+    <div class="card section"><div class="sec-title"><span class="sec-icon">📝</span><h3>Catatan & Keputusan</h3></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+        <div style="grid-column:span 2"><label>Catatan Musyrif</label><div class="readonly-val" style="min-height:60px;align-items:start">${formatText(rapor.catatan_musyrif)}</div></div>
+        <div style="grid-column:span 2"><label>Catatan Mudir</label><div class="readonly-val" style="min-height:60px;align-items:start">${formatText(rapor.catatan_mudir)}</div></div>
+        <div><label>Keputusan</label><div class="readonly-val" style="font-weight:700">${rapor.keputusan === 'naik_kelas' ? 'Naik Kelas' : rapor.keputusan === 'tetap_di_kelas' ? 'Tetap di Kelas' : rapor.keputusan === 'lulus' ? 'Lulus' : 'Belum Ditentukan'}</div></div>
+        <div><label>Kelas Selanjutnya</label><div class="readonly-val">${escapeHtml(rapor.kelas_selanjutnya || '-')}</div></div>
+        <div><label>Peringkat</label><div class="readonly-val">${rapor.peringkat || '-'}</div></div>
+        <div><label>Jumlah Siswa di Kelas</label><div class="readonly-val">${rapor.jumlah_siswa_kelas || '-'}</div></div>
+      </div>
+    </div>
+
+    <!-- Print Signatures (Same as original) -->
+      <div style="display:flex; justify-content:space-between; margin-top:50px; margin-bottom: 20px; text-align:center; padding: 0 40px;">
+        <div style="flex:1;">
+          <p style="margin-bottom:4px;">Mengetahui,</p>
+          <p style="font-weight:600; margin-top:0; margin-bottom:80px">Mudir Pesantren</p>
+          <p style="font-weight:700; text-decoration:underline;">${escapeHtml(rapor.nama_mudir || '...................................')}</p>
+        </div>
+        <div style="flex:1;">
+          <p style="margin-bottom:4px;">${rapor.tanggal_rapor ? new Date(rapor.tanggal_rapor).toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'}) : '................., ....................'}</p>
+          <p style="font-weight:600; margin-top:0; margin-bottom:80px">Musyrif Kelas</p>
+          <p style="font-weight:700; text-decoration:underline;">${escapeHtml(rapor.nama_musyrif || '...................................')}</p>
+        </div>
+      </div>
+
+      <div class="no-print" style="margin-top:24px; padding-top:20px; border-top:2px solid var(--line); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <a class="btn secondary" href="/akademik/rapor">← Kembali ke Daftar</a>
         ${isAdmin && !isSent ? `
         <form method="POST" action="/akademik/rapor/${rapor.id_rapor}/send" style="display:inline" onsubmit="return confirm('Kirim rapor ini ke ${escapeHtml(rapor.nama_santri)}?\\n\\nRapor yang sudah dikirim tidak dapat diubah lagi.\\nPastikan semua data sudah benar.')">
           <button class="btn" style="background:linear-gradient(135deg,#16a34a,#15803d);border-color:#15803d;font-size:1.05rem;padding:10px 28px;box-shadow:0 8px 20px rgba(22,163,74,.3)">📤 Kirim Rapor ke ${escapeHtml(rapor.nama_santri)}</button>
         </form>` : ''}
       </div>
+      <script>
+      function downloadWord() {
+         let clone = document.getElementById('raporDetailContent').cloneNode(true);
+         let noPrints = clone.querySelectorAll('.no-print');
+         for (let i = 0; i < noPrints.length; i++) {
+            noPrints[i].parentNode.removeChild(noPrints[i]);
+         }
+         
+         let headStr = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+         '<head>' +
+            '<meta charset="utf-8">' +
+            '<title>Rapor Santri</title>' +
+            '<style>' +
+               'body { font-family: Arial, sans-serif; }' +
+               'table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }' +
+               'table, th, td { border: 1px solid black; }' +
+               'th, td { padding: 8px; text-align: left; }' +
+               'h3 { margin-bottom: 5px; }' +
+               '.sec-title { margin-top: 15px; border-bottom: 1px solid #ccc; padding-bottom: 5px; }' +
+               '.grid { display: block; }' +
+               '.grid > div { margin-bottom: 10px; }' +
+               '.readonly-val { margin-top: 2px; }' +
+               'label { font-weight: bold; }' +
+            '</style>' +
+         '</head>';
+         
+         let bodyStr = "<body>" + clone.innerHTML + "</body></html>";
+         let finalHtml = headStr + bodyStr;
+         
+         let blob = new Blob(['\\ufeff', finalHtml], { type: 'application/msword' });
+         let url = URL.createObjectURL(blob);
+         let link = document.createElement('a');
+         link.href = url;
+         link.download = 'Rapor_Santri_${escapeHtml(rapor.nama_santri).replace(/\s+/g, '_')}.doc';
+         document.body.appendChild(link);
+         link.click();
+         document.body.removeChild(link);
+      }
+      </script>
     </div>`;
 
   res.send(page(isSent ? 'Detail Rapor Santri' : 'Pratinjau Rapor Santri', html, user));
@@ -890,163 +1003,41 @@ router.get('/akademik/rapor/:id/edit', authRequired, requireRoles('admin', 'peng
   const [[rapor]] = await pool.query('SELECT * FROM rapor_santri WHERE id_rapor=?', [req.params.id]);
   if (!rapor) return res.redirect('/akademik/rapor');
 
-  const kelasOpts = ["I'dad", "Mubaligin Awal", "Mubaligin Lanjutan", "Mubaligin Akhir", "Takhosus Awal", "Takhosus Lanjutan", "Takhosus Akhir", "Online"]
-    .map(k => `<option value="${k}" ${rapor.kelas === k ? 'selected' : ''}>${k}</option>`).join('');
-
   const [mapel] = await pool.query('SELECT * FROM rapor_santri_mapel WHERE id_rapor=? ORDER BY id', [rapor.id_rapor]);
   const [hafalan] = await pool.query('SELECT * FROM rapor_santri_hafalan WHERE id_rapor=? ORDER BY id', [rapor.id_rapor]);
+  const [ekskul] = await pool.query('SELECT * FROM rapor_santri_ekskul WHERE id_rapor=? ORDER BY id', [rapor.id_rapor]).catch(()=>[[]]);
+  const [prestasi] = await pool.query('SELECT * FROM rapor_santri_prestasi WHERE id_rapor=? ORDER BY id', [rapor.id_rapor]).catch(()=>[[]]);
 
-  const mapelJson = JSON.stringify(mapel.map(m => ({ nama: m.nama_mata_pelajaran, angka: m.nilai_angka, huruf: m.nilai_huruf || '' })));
+  const mapelJson = JSON.stringify(mapel.map(m => ({ nama: m.nama_mata_pelajaran, kkm: m.kkm || 70, angka: m.nilai_angka, huruf: m.nilai_huruf || '', capaian: m.capaian_kompetensi || '' })));
   const hafalanJson = JSON.stringify(hafalan.map(h => ({ juz: h.juz, murotal: h.murotal, kelancaran: h.kelancaran, tajwid: h.tajwid, adab: h.adab })));
+  const ekskulJson = JSON.stringify(ekskul.map(e => ({ nama: e.nama_ekskul, nilai: e.nilai || '', keterangan: e.keterangan || '' })));
+  const prestasiJson = JSON.stringify(prestasi.map(p => ({ nama: p.nama_prestasi, tingkat: p.tingkat || '', peringkat: p.peringkat || '' })));
+
+  // Pass custom _santriSelect since edit doesn't let you change the santri
+  rapor._santriSelect = `<div><label>Nama Santri</label><input value="${escapeHtml(rapor.nama_santri)}" readonly style="background:var(--bg);cursor:not-allowed"/></div>`;
 
   const formHtml = `
-  <style>
-    .section{margin-bottom:16px}
-    input[type=number]{width:70px}
-    .add-row{cursor:pointer;color:var(--brand);font-weight:600;border:none;background:none;font-size:.95rem}
-    .del-row{cursor:pointer;color:var(--danger);border:none;background:none;font-size:1.1rem;padding:0 4px}
-    .err-input{ border-color:var(--danger) !important; background:#fff2f2 !important; box-shadow:0 0 0 3px rgba(201,64,64,.15) !important; }
-    table th, table td { padding: 8px; text-align: left; }
-    table { width: 100%; border-collapse: collapse; }
-    table th { background: var(--bg); font-weight: 600; border-bottom: 1px solid var(--line); }
-    table td { border-bottom: 1px solid var(--line); }
-  </style>
+  ${raporFormStyle()}
   <div style="max-width:900px;margin:0 auto">
-    <div class="card section"><h3>Edit Rapor — ${escapeHtml(rapor.nama_santri)}</h3>
-      <input type="hidden" id="raporId" value="${rapor.id_rapor}"/>
-      <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
-        <div><label>Nama Santri</label><input id="fNama" value="${escapeHtml(rapor.nama_santri)}" readonly style="background:var(--bg);cursor:not-allowed"/></div>
-        <div><label>No Induk</label><input id="fNoInduk" value="${escapeHtml(rapor.no_induk_santri || '')}"/></div>
-        <div><label>Kelas</label><select id="fKelas">${kelasOpts}</select></div>
-        <div><label>Semester</label><select id="fSemester"><option value="ganjil" ${rapor.semester === 'ganjil' ? 'selected' : ''}>Ganjil</option><option value="genap" ${rapor.semester === 'genap' ? 'selected' : ''}>Genap</option></select></div>
-        <div><label>Tahun Ajaran</label><input id="fTahunAjaran" value="${escapeHtml(rapor.tahun_ajaran)}" required/></div>
-      </div>
+    <input type="hidden" id="raporId" value="${rapor.id_rapor}"/>
+    <div class="card section" style="margin-bottom:16px;background:var(--brand-soft);border-color:var(--brand);padding:12px 16px">
+      <h3 style="margin:0;color:var(--brand-700)">✏️ Edit Rapor — ${escapeHtml(rapor.nama_santri)}</h3>
     </div>
-    <div class="card section"><h3>Nilai Mata Pelajaran</h3>
-      <div style="overflow:auto"><table id="tblMapel"><thead><tr><th>Nama Mata Pelajaran</th><th>Nilai Angka</th><th>Nilai Huruf</th><th></th></tr></thead>
-      <tbody id="mapelBody"></tbody></table></div>
-      <button type="button" class="add-row" onclick="addMapelRow()" style="margin-top:10px">+ Tambah Mata Pelajaran</button>
-    </div>
-    <div class="card section"><h3>Nilai Hafalan</h3>
-      <div style="overflow:auto"><table id="tblHafalan"><thead><tr><th>Juz</th><th>Murotal</th><th>Kelancaran</th><th>Tajwid</th><th>Adab</th><th></th></tr></thead>
-      <tbody id="hafalanBody"></tbody></table></div>
-      <button type="button" class="add-row" onclick="addHafalanRow()" style="margin-top:10px">+ Tambah Juz</button>
-    </div>
+    ${raporFormSections(rapor)}
     <div class="card section" style="display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn secondary" onclick="submitEdit('draft')">💾 Simpan Draft</button>
-      <button class="btn" style="background:#16a34a;border-color:#15803d;color:#fff" onclick="submitEdit('tersimpan')">✅ Simpan & Lanjut ke Pratinjau</button>
-      <a class="btn secondary" href="/akademik/rapor">Batal</a>
+      <button type="button" class="btn" style="background:#16a34a;border-color:#15803d;color:#fff" onclick="submitRapor('tersimpan')">💾 Simpan Data Rapor</button>
+      <a class="btn secondary" href="/akademik/rapor/${rapor.id_rapor}">Batal</a>
     </div>
     <div id="formMsg"></div>
   </div>
+  ${raporFormScript('edit')}
   <script>
-  function v(id){return document.getElementById(id).value}
-  let mapelIdx=0,hafalanIdx=0;
-  function addMapelRow(nm,na,nh){
-    const i=mapelIdx++;
-    const tr=document.createElement('tr');tr.id='mr'+i;
-    tr.innerHTML='<td><input data-f="mn" placeholder="Nama Mata Pelajaran" value="'+(nm||'')+'"/></td>'
-      +'<td><input type="number" data-f="ma" min="0" max="100" value="'+(na??'')+'" oninput="autoHuruf(this)"/></td>'
-      +'<td><input data-f="mh" style="width:60px" value="'+(nh||'')+'"/></td>'
-      +'<td><button class="del-row" onclick="this.closest(\\'tr\\').remove()">✕</button></td>';
-    document.getElementById('mapelBody').appendChild(tr);
-  }
-  function addHafalanRow(juz,mu,ke,ta,ad){
-    const i=hafalanIdx++;
-    const tr=document.createElement('tr');tr.id='hr'+i;
-    tr.innerHTML='<td><input data-f="hj" style="width:100px" placeholder="Misal: 30" value="'+(juz||'')+'"/></td>'
-      +'<td><input type="number" data-f="hmu" min="0" max="100" placeholder="0-100" value="'+(mu??'')+'"/></td>'
-      +'<td><input type="number" data-f="hke" min="0" max="100" placeholder="0-100" value="'+(ke??'')+'"/></td>'
-      +'<td><input type="number" data-f="hta" min="0" max="100" placeholder="0-100" value="'+(ta??'')+'"/></td>'
-      +'<td><input type="number" data-f="had" min="0" max="100" placeholder="0-100" value="'+(ad??'')+'"/></td>'
-      +'<td><button class="del-row" onclick="this.closest(\\'tr\\').remove()">✕</button></td>';
-    document.getElementById('hafalanBody').appendChild(tr);
-  }
-  function autoHuruf(el){
-    const n=parseInt(el.value);const tr=el.closest('tr');
-    const h=tr.querySelector('[data-f=mh]');
-    if(isNaN(n)){h.value='';return;}
-    h.value=n>=85?'A':n>=75?'B':n>=65?'C':n>=50?'D':'E';
-  }
-  function getMapelData(){
-    const rows=[];document.querySelectorAll('#mapelBody tr').forEach(tr=>{
-      const n=tr.querySelector('[data-f=mn]').value.trim();
-      const a=parseInt(tr.querySelector('[data-f=ma]').value);
-      const h=tr.querySelector('[data-f=mh]').value.trim();
-      if(n)rows.push({nama:n,angka:isNaN(a)?null:a,huruf:h});
-    });return rows;
-  }
-  function getHafalanData(){
-    const rows=[];document.querySelectorAll('#hafalanBody tr').forEach(tr=>{
-      const j=tr.querySelector('[data-f=hj]').value.trim();
-      const mu=parseInt(tr.querySelector('[data-f=hmu]').value);
-      const ke=parseInt(tr.querySelector('[data-f=hke]').value);
-      const ta=parseInt(tr.querySelector('[data-f=hta]').value);
-      const ad=parseInt(tr.querySelector('[data-f=had]').value);
-      if(j)rows.push({juz:j,murotal:isNaN(mu)?null:mu,kelancaran:isNaN(ke)?null:ke,tajwid:isNaN(ta)?null:ta,adab:isNaN(ad)?null:ad});
-    });return rows;
-  }
-  function clearErr(){ document.querySelectorAll('.err-input').forEach(e=>e.classList.remove('err-input')); }
-  function markErr(el){ if(el)el.classList.add('err-input'); }
-  function validateForm(){
-    clearErr(); let ok=true;
-    const reqIds=['fKelas','fSemester','fTahunAjaran'];
-    reqIds.forEach(id=>{ const el=document.getElementById(id); if(!el||!el.value.trim()){markErr(el);ok=false;} });
-    
-    let mCount=0, hCount=0;
-    document.querySelectorAll('#mapelBody tr').forEach(tr=>{
-      const ni=tr.querySelector('[data-f=mn]'), ai=tr.querySelector('[data-f=ma]'), hi=tr.querySelector('[data-f=mh]');
-      const n=ni.value.trim(), a=ai.value.trim(), h=hi.value.trim();
-      if(n||a||h){
-         mCount++;
-         if(!n){markErr(ni);ok=false;}
-         if(!a||isNaN(a)||a<0||a>100){markErr(ai);ok=false;}
-         if(!h||!/^[A-E]$/i.test(h)){markErr(hi);ok=false;}
-      }
-    });
-
-    document.querySelectorAll('#hafalanBody tr').forEach(tr=>{
-      const ji=tr.querySelector('[data-f=hj]'), mui=tr.querySelector('[data-f=hmu]'), kei=tr.querySelector('[data-f=hke]'), tai=tr.querySelector('[data-f=hta]'), adi=tr.querySelector('[data-f=had]');
-      const j=ji.value.trim(), mu=mui.value.trim(), ke=kei.value.trim(), ta=tai.value.trim(), ad=adi.value.trim();
-      if(j||mu||ke||ta||ad){
-         hCount++;
-         if(!j){markErr(ji);ok=false;}
-         if(!mu||isNaN(mu)||mu<0||mu>100){markErr(mui);ok=false;}
-         if(!ke||isNaN(ke)||ke<0||ke>100){markErr(kei);ok=false;}
-         if(!ta||isNaN(ta)||ta<0||ta>100){markErr(tai);ok=false;}
-         if(!ad||isNaN(ad)||ad<0||ad>100){markErr(adi);ok=false;}
-      }
-    });
-
-    if(!mCount && !hCount){ alert('Isi minimal satu nilai mata pelajaran atau hafalan!'); ok=false; }
-    if(!ok){ document.getElementById('formMsg').innerHTML='<div class="card" style="background:#fef2f2;border-color:var(--danger);color:#991b1b;margin-top:10px">❌ Terdapat isian yang masih kosong atau tidak valid (ditandai warna merah). Silakan lengkapi terlebih dahulu.</div>'; }
-    return ok;
-  }
-  function submitEdit(status){
-    if(!validateForm()) return;
-    const mapel=getMapelData();const hafalan=getHafalanData();
-    const ta=v('fTahunAjaran');
-    const raporId=v('raporId');
-    const body={kelas:v('fKelas'),semester:v('fSemester'),tahun_ajaran:ta,status_rapor:status,mapel:mapel,hafalan:hafalan};
-    document.querySelectorAll('.btn').forEach(b=>{b.disabled=true;b.style.opacity='0.5';b.style.pointerEvents='none';});
-    fetch('/akademik/rapor/'+raporId+'/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(r=>r.json()).then(d=>{
-      if(d.ok){
-         window.location.href = '/akademik/rapor/' + raporId;
-      }else{
-        alert('Error: '+(d.error||'Gagal'));
-        document.querySelectorAll('.btn').forEach(b=>{b.disabled=false;b.style.opacity='';b.style.pointerEvents='';});
-      }
-    }).catch(()=>{
-      alert('Terjadi kesalahan jaringan.');
-      document.querySelectorAll('.btn').forEach(b=>{b.disabled=false;b.style.opacity='';b.style.pointerEvents='';});
-    });
-  }
-  // Load existing data
-  const _m=${mapelJson};const _h=${hafalanJson};
-  _m.forEach(m=>addMapelRow(m.nama,m.angka,m.huruf));
-  _h.forEach(h=>addHafalanRow(h.juz,h.murotal,h.kelancaran,h.tajwid,h.adab));
-  if(!_m.length)addMapelRow();if(!_h.length)addHafalanRow();
+    const _m=${mapelJson};const _h=${hafalanJson};const _e=${ekskulJson};const _p=${prestasiJson};
+    _m.forEach(m=>addMapelRow(m.nama,m.angka,m.huruf,m.kkm,m.capaian));
+    _h.forEach(h=>addHafalanRow(h.juz,h.murotal,h.kelancaran,h.tajwid,h.adab));
+    _e.forEach(e=>addEkskulRow(e.nama,e.nilai,e.keterangan));
+    _p.forEach(p=>addPrestasiRow(p.nama,p.tingkat,p.peringkat));
+    if(!_m.length)addMapelRow();if(!_h.length)addHafalanRow();
   </script>`;
 
   res.send(page('Edit Rapor Santri', formHtml, req.user));
@@ -1054,7 +1045,15 @@ router.get('/akademik/rapor/:id/edit', authRequired, requireRoles('admin', 'peng
 
 router.post('/akademik/rapor/:id/update', authRequired, requireRoles('admin', 'pengurus', 'staff_admin'), async (req, res) => {
   const pool = getPool();
-  const { kelas, semester, tahun_ajaran, status_rapor, mapel, hafalan } = req.body;
+  const { 
+    no_induk_santri, kelas, semester, tahun_ajaran, status_rapor, 
+    nama_musyrif, nama_mudir, tanggal_rapor,
+    total_hari_efektif, jumlah_hadir, jumlah_sakit, jumlah_izin, jumlah_alfa,
+    sikap_spiritual, sikap_sosial, catatan_akhlak,
+    target_hafalan, capaian_hafalan, total_hafalan_keseluruhan, catatan_hafalan,
+    catatan_musyrif, catatan_mudir, keputusan, kelas_selanjutnya, peringkat, jumlah_siswa_kelas,
+    mapel, hafalan, ekskul, prestasi 
+  } = req.body;
   const id = req.params.id;
   try {
     const mapelNums = (mapel || []).map(m => m.angka).filter(v => v !== null && v !== undefined);
@@ -1062,14 +1061,60 @@ router.post('/akademik/rapor/:id/update', authRequired, requireRoles('admin', 'p
     const hafalanAvgs = (hafalan || []).map(h => { const vals = [h.murotal, h.kelancaran, h.tajwid, h.adab].filter(v => v !== null && v !== undefined); return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null; }).filter(v => v !== null);
     const avgHafalan = hafalanAvgs.length ? (hafalanAvgs.reduce((a, b) => a + b, 0) / hafalanAvgs.length) : null;
 
-    await pool.query('UPDATE rapor_santri SET kelas=?,semester=?,tahun_ajaran=?,rata_rata_mapel=?,rata_rata_hafalan=?,status_rapor=?,updated_by=? WHERE id_rapor=?', [kelas, semester, tahun_ajaran, avgMapel, avgHafalan, status_rapor || 'draft', req.user.id, id]);
+    await pool.query(
+      `UPDATE rapor_santri SET 
+        no_induk_santri=?, kelas=?, semester=?, tahun_ajaran=?, rata_rata_mapel=?, rata_rata_hafalan=?, status_rapor=?, updated_by=?,
+        nama_musyrif=?, nama_mudir=?, tanggal_rapor=?, 
+        total_hari_efektif=?, jumlah_hadir=?, jumlah_sakit=?, jumlah_izin=?, jumlah_alfa=?,
+        sikap_spiritual=?, sikap_sosial=?, catatan_akhlak=?, 
+        target_hafalan=?, capaian_hafalan=?, total_hafalan_keseluruhan=?, catatan_hafalan=?,
+        catatan_musyrif=?, catatan_mudir=?, keputusan=?, kelas_selanjutnya=?, peringkat=?, jumlah_siswa_kelas=?
+      WHERE id_rapor=?`, 
+      [
+        no_induk_santri || null, kelas, semester, tahun_ajaran, avgMapel, avgHafalan, status_rapor || 'draft', req.user.id,
+        nama_musyrif || null, nama_mudir || null, tanggal_rapor || null, 
+        total_hari_efektif || 0, jumlah_hadir || 0, jumlah_sakit || 0, jumlah_izin || 0, jumlah_alfa || 0,
+        sikap_spiritual || null, sikap_sosial || null, catatan_akhlak || null, 
+        target_hafalan || null, capaian_hafalan || null, total_hafalan_keseluruhan || null, catatan_hafalan || null,
+        catatan_musyrif || null, catatan_mudir || null, keputusan || 'belum_ditentukan', kelas_selanjutnya || null, peringkat || null, jumlah_siswa_kelas || null,
+        id
+      ]
+    );
+
     await pool.query('DELETE FROM rapor_santri_mapel WHERE id_rapor=?', [id]);
     await pool.query('DELETE FROM rapor_santri_hafalan WHERE id_rapor=?', [id]);
-    for (const m of (mapel || [])) { if (!m.nama) continue; await pool.query('INSERT INTO rapor_santri_mapel (id_rapor,nama_mata_pelajaran,nilai_angka,nilai_huruf) VALUES (?,?,?,?)', [id, m.nama, m.angka, m.huruf || null]); }
-    for (const h of (hafalan || [])) { if (!h.juz) continue; const vals = [h.murotal, h.kelancaran, h.tajwid, h.adab].filter(v => v !== null && v !== undefined); const avg = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length) : null; await pool.query('INSERT INTO rapor_santri_hafalan (id_rapor,juz,murotal,kelancaran,tajwid,adab,rata_rata) VALUES (?,?,?,?,?,?,?)', [id, h.juz, h.murotal, h.kelancaran, h.tajwid, h.adab, avg]); }
+    await pool.query('DELETE FROM rapor_santri_ekskul WHERE id_rapor=?', [id]);
+    await pool.query('DELETE FROM rapor_santri_prestasi WHERE id_rapor=?', [id]);
+
+    for (const m of (mapel || [])) { 
+      if (!m.nama) continue; 
+      await pool.query('INSERT INTO rapor_santri_mapel (id_rapor,nama_mata_pelajaran,nilai_angka,nilai_huruf,kkm,capaian_kompetensi) VALUES (?,?,?,?,?,?)', [id, m.nama, m.angka, m.huruf || null, m.kkm || 70, m.capaian || null]); 
+    }
+    for (const h of (hafalan || [])) { 
+      if (!h.juz) continue; 
+      const vals = [h.murotal, h.kelancaran, h.tajwid, h.adab].filter(v => v !== null && v !== undefined); 
+      const avg = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length) : null; 
+      await pool.query('INSERT INTO rapor_santri_hafalan (id_rapor,juz,murotal,kelancaran,tajwid,adab,rata_rata) VALUES (?,?,?,?,?,?,?)', [id, h.juz, h.murotal, h.kelancaran, h.tajwid, h.adab, avg]); 
+    }
+    for (const e of (ekskul || [])) {
+      if (!e.nama) continue;
+      await pool.query('INSERT INTO rapor_santri_ekskul (id_rapor,nama_ekskul,nilai,keterangan) VALUES (?,?,?,?)', [id, e.nama, e.nilai || null, e.keterangan || null]);
+    }
+    for (const p of (prestasi || [])) {
+      if (!p.nama) continue;
+      await pool.query('INSERT INTO rapor_santri_prestasi (id_rapor,nama_prestasi,tingkat,peringkat) VALUES (?,?,?,?)', [id, p.nama, p.tingkat || null, p.peringkat || null]);
+    }
+
+    const [[rData]] = await pool.query(`SELECT s.user_id, r.nama_santri FROM rapor_santri r LEFT JOIN santri s ON r.id_santri = s.id WHERE r.id_rapor = ?`, [id]);
+    let targetUserId = null;
+    if (rData && rData.user_id) targetUserId = rData.user_id;
+    else if (rData && rData.nama_santri) {
+      const [[uData]] = await pool.query('SELECT id FROM users WHERE name=?', [rData.nama_santri]);
+      if (uData) targetUserId = uData.id;
+    }
 
     const label = status_rapor === 'terkirim' ? 'dikirim' : status_rapor === 'tersimpan' ? 'disimpan' : 'disimpan sebagai draft';
-    res.json({ ok: true, message: `Rapor berhasil ${label}.` });
+    res.json({ ok: true, targetUserId, message: `Rapor berhasil ${label}.` });
   } catch (e) { console.error(e); res.json({ ok: false, error: e.message }); }
 });
 

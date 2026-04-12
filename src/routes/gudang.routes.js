@@ -1,11 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const { getPool } = require('../db/pool');
-const { authRequired } = require('../middlewares/auth');
+const { authRequired, requireRoles } = require('../middlewares/auth');
+const requireGudangWrite = requireRoles('admin', 'pengurus', 'staff_admin');
 const { page, escapeHtml, fmtDateOnly, monthOptions } = require('../ui/ui');
 
 // Generic handler for Gudang
 async function handleGudangList(req, res, kategori, title, urlBase) {
+  const cantWrite = ['karyawan_asatidz', 'staff_hr'].includes(req.user?.role);
   const pool = getPool();
   const [rows] = await pool.query(`SELECT * FROM stok_gudang WHERE kategori=? ORDER BY nama_barang`, [kategori]);
 
@@ -15,7 +17,7 @@ async function handleGudangList(req, res, kategori, title, urlBase) {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <h3>${title}</h3>
-        <a class="btn" href="${urlBase}/create">+ Tambah Barang</a>
+        ${!cantWrite ? `<a class="btn" href="${urlBase}/create">+ Tambah Barang</a>` : ''}
       </div>
       <div style="overflow:auto">
         <table>
@@ -28,7 +30,7 @@ async function handleGudangList(req, res, kategori, title, urlBase) {
               <th>Lokasi</th>
               <th>Update Terakhir</th>
               <th>Deskripsi</th>
-              <th style="width:100px">Aksi</th>
+              ${!cantWrite ? `<th style="width:100px">Aksi</th>` : ''}
             </tr>
           </thead>
           <tbody>
@@ -41,12 +43,12 @@ async function handleGudangList(req, res, kategori, title, urlBase) {
               <td>${escapeHtml(r.lokasi || '-')}</td>
               <td>${fmtDateOnly(r.tanggal_update)}</td>
               <td>${escapeHtml(r.deskripsi || '-')}</td>
-              <td style="white-space:nowrap">
+              ${!cantWrite ? `<td style="white-space:nowrap">
                 <a class="btn secondary" href="${urlBase}/${r.id}/edit">Edit</a>
                 <form method="POST" action="${urlBase}/${r.id}/delete" style="display:inline" onsubmit="return confirm('Hapus barang ini?')">
                   <button class="btn secondary" style="color:var(--danger);border-color:var(--danger)" type="submit">Hapus</button>
                 </form>
-              </td>
+              </td>` : ''}
             </tr>
             `).join('') || '<tr><td colspan="8" class="muted">Belum ada data stok.</td></tr>'}
           </tbody>
@@ -156,11 +158,11 @@ const TITLE_IKHWAN = 'Gudang Pondok Ikhwan';
 const KAT_IKHWAN = 'pondok_ikhwan';
 
 router.get(URL_IKHWAN, authRequired, (req, res) => handleGudangList(req, res, KAT_IKHWAN, TITLE_IKHWAN, URL_IKHWAN));
-router.get(URL_IKHWAN + '/create', authRequired, (req, res) => handleGudangCreate(req, res, KAT_IKHWAN, TITLE_IKHWAN, URL_IKHWAN));
-router.post(URL_IKHWAN + '/create', authRequired, (req, res) => handleGudangPost(req, res, KAT_IKHWAN, URL_IKHWAN));
-router.get(URL_IKHWAN + '/:id/edit', authRequired, (req, res) => handleGudangEdit(req, res, KAT_IKHWAN, TITLE_IKHWAN, URL_IKHWAN));
-router.post(URL_IKHWAN + '/:id/update', authRequired, (req, res) => handleGudangUpdate(req, res, URL_IKHWAN));
-router.post(URL_IKHWAN + '/:id/delete', authRequired, (req, res) => handleGudangDelete(req, res, URL_IKHWAN));
+router.get(URL_IKHWAN + '/create', requireGudangWrite, (req, res) => handleGudangCreate(req, res, KAT_IKHWAN, TITLE_IKHWAN, URL_IKHWAN));
+router.post(URL_IKHWAN + '/create', requireGudangWrite, (req, res) => handleGudangPost(req, res, KAT_IKHWAN, URL_IKHWAN));
+router.get(URL_IKHWAN + '/:id/edit', requireGudangWrite, (req, res) => handleGudangEdit(req, res, KAT_IKHWAN, TITLE_IKHWAN, URL_IKHWAN));
+router.post(URL_IKHWAN + '/:id/update', requireGudangWrite, (req, res) => handleGudangUpdate(req, res, URL_IKHWAN));
+router.post(URL_IKHWAN + '/:id/delete', requireGudangWrite, (req, res) => handleGudangDelete(req, res, URL_IKHWAN));
 
 // AKHWAT
 const URL_AKHWAT = '/gudang/akhwat';
@@ -168,10 +170,10 @@ const TITLE_AKHWAT = 'Gudang Pondok Akhwat';
 const KAT_AKHWAT = 'pondok_akhwat';
 
 router.get(URL_AKHWAT, authRequired, (req, res) => handleGudangList(req, res, KAT_AKHWAT, TITLE_AKHWAT, URL_AKHWAT));
-router.get(URL_AKHWAT + '/create', authRequired, (req, res) => handleGudangCreate(req, res, KAT_AKHWAT, TITLE_AKHWAT, URL_AKHWAT));
-router.post(URL_AKHWAT + '/create', authRequired, (req, res) => handleGudangPost(req, res, KAT_AKHWAT, URL_AKHWAT));
-router.get(URL_AKHWAT + '/:id/edit', authRequired, (req, res) => handleGudangEdit(req, res, KAT_AKHWAT, TITLE_AKHWAT, URL_AKHWAT));
-router.post(URL_AKHWAT + '/:id/update', authRequired, (req, res) => handleGudangUpdate(req, res, URL_AKHWAT));
-router.post(URL_AKHWAT + '/:id/delete', authRequired, (req, res) => handleGudangDelete(req, res, URL_AKHWAT));
+router.get(URL_AKHWAT + '/create', requireGudangWrite, (req, res) => handleGudangCreate(req, res, KAT_AKHWAT, TITLE_AKHWAT, URL_AKHWAT));
+router.post(URL_AKHWAT + '/create', requireGudangWrite, (req, res) => handleGudangPost(req, res, KAT_AKHWAT, URL_AKHWAT));
+router.get(URL_AKHWAT + '/:id/edit', requireGudangWrite, (req, res) => handleGudangEdit(req, res, KAT_AKHWAT, TITLE_AKHWAT, URL_AKHWAT));
+router.post(URL_AKHWAT + '/:id/update', requireGudangWrite, (req, res) => handleGudangUpdate(req, res, URL_AKHWAT));
+router.post(URL_AKHWAT + '/:id/delete', requireGudangWrite, (req, res) => handleGudangDelete(req, res, URL_AKHWAT));
 
 module.exports = router;

@@ -98,6 +98,7 @@ router.get('/presensi/manage', authRequired, requireRoles('admin', 'pengurus', '
               <select name="mode" required>
                 <option value="offline">Offline</option>
                 <option value="online">Online</option>
+                <option value="hybrid">Hybrid</option>
               </select>
             </div>
           </div>
@@ -186,7 +187,7 @@ router.get('/presensi/manage', authRequired, requireRoles('admin', 'pengurus', '
       <td>${fmtDateOnly(r.tanggal)}</td>
       <td>${fmtTime24Dot(r.waktu_masuk)}</td>
       <td><span class="chip" style="${r.kehadiran === 'Hadir' ? 'background:#e8f5e9;color:#1b5e20' : 'background:#fff3e0;color:#e65100'}">${r.kehadiran}</span></td>
-      <td>${r.mode === 'online' ? 'Online' : 'Offline'}</td>
+      <td>${r.mode === 'hybrid' ? 'Hybrid' : (r.mode === 'online' ? 'Online' : 'Offline')}</td>
       <td>${fmtTime24Dot(r.waktu_pulang) || '-'}</td>
       <td>${r.jabatan === 'asatidz' ? escapeHtml(r.mata_pelajaran || '-') : '-'}</td>
       <td>${r.jabatan === 'asatidz' ? escapeHtml(r.halaqoh || '-') : '-'}</td>

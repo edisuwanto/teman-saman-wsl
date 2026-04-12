@@ -312,8 +312,8 @@ tbody tr:last-child td{ border-bottom:none }
 
 const brand = `
 <div class="brand" role="banner" aria-label="Sam'an Management">
-  <img src="/assets/logosaman.jpg" alt="Logo Sam'an">
-  <div class="title">TEMAN SAM\\'AN</div>
+  <img src="/assets/logosaman.png" alt="Logo Sam'an">
+  <div class="title">TEMAN SAM'AN</div>
 </div>
 `;
 
@@ -321,11 +321,21 @@ function nav(user = null) {
   const role = user?.role || null;
   const canData = role && ['admin', 'pengurus', 'staff_admin', 'staff_hr'].includes(role);
   const notSantri = !role || role !== 'santri';
+  const showKeuangan = notSantri && role !== 'karyawan_asatidz';
   return `
 ${brand}
 <header>
   <nav style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
     <a href="/">Beranda</a>
+    
+    <div class="menu">
+      <button class="menu-btn">Tentang ▾</button>
+      <div class="menu-list">
+        <a href="/tentang/sejarah">Sejarah</a>
+        <a href="/tentang/visi-misi">Visi Misi</a>
+        <a href="/tentang/struktur-organisasi">Struktur Organisasi</a>
+      </div>
+    </div>
 
     <div class="menu">
       <button class="menu-btn">Akademik ▾</button>
@@ -350,7 +360,7 @@ ${brand}
       </div>
     </div>` : ''}
 
-    ${notSantri ? `
+    ${showKeuangan ? `
     <div class="menu">
       <button class="menu-btn">Keuangan ▾</button>
       <div class="menu-list">
@@ -358,17 +368,18 @@ ${brand}
         <a href="/keuangan/coffee-shop">Coffee Shop</a>
         <a href="/keuangan/pesantren">Pesantren</a>
       </div>
-    </div>
+    </div>` : ''}
 
+    ${notSantri ? `
     <div class="menu">
       <button class="menu-btn">Stok Gudang ▾</button>
       <div class="menu-list">
         <a href="/gudang/ikhwan">Pondok Ikhwan</a>
         <a href="/gudang/akhwat">Pondok Akhwat</a>
       </div>
-    </div>` : ''}
+    </div>
 
-    <a href="/inventaris">Inventaris Aset</a>
+    <a href="/inventaris">Inventaris Aset</a>` : ''}
     <a href="/kritik-saran">Kritik & Saran</a>
     <a href="/kontak-info">Kontak</a>
 
@@ -435,28 +446,28 @@ function footer() {
           <h3 class="ft-title">Website & Media Sosial</h3>
 
           <div class="ft-item">
-            <img src="/assets/logosaman.jpg" alt="Website"/>
+            <img src="/assets/website.png" alt="Website"/>
             <a href="https://samanquran.or.id" target="_blank" rel="noopener">samanquran.or.id</a>
           </div>
 
           <div class="ft-item">
             <img src="/assets/facebook.png" alt="Facebook"/>
-            <a href="https://facebook.com" target="_blank" rel="noopener">Facebook</a>
+            <a href="https://facebook.com/pesantrensaman" target="_blank" rel="noopener">Facebook</a>
           </div>
 
           <div class="ft-item">
             <img src="/assets/instagram.png" alt="Instagram"/>
-            <a href="https://instagram.com" target="_blank" rel="noopener">Instagram</a>
+            <a href="https://instagram.com/pesantrensaman" target="_blank" rel="noopener">Instagram</a>
           </div>
 
           <div class="ft-item">
             <img src="/assets/youtube.png" alt="YouTube"/>
-            <a href="https://youtube.com" target="_blank" rel="noopener">YouTube</a>
+            <a href="https://youtube.com/@pesantrensaman" target="_blank" rel="noopener">YouTube</a>
           </div>
 
           <div class="ft-item">
             <img src="/assets/tiktok.webp" alt="TikTok"/>
-            <a href="https://tiktok.com" target="_blank" rel="noopener">TikTok</a>
+            <a href="https://tiktok.com/@pesantrensaman" target="_blank" rel="noopener">TikTok</a>
           </div>
         </div>
 

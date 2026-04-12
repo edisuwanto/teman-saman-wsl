@@ -48,7 +48,7 @@ const MODULES = {
     },
     'keluarga-saman': {
         table: 'keluarga_saman',
-        title: 'Keluarga Sam\'an',
+        title: "Keluarga Sam'an",
         fields: [
             { name: 'hubungan', label: 'Hubungan' }
         ]

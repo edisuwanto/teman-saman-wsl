@@ -1,10 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { getPool } = require('../db/pool');
-const { authRequired } = require('../middlewares/auth');
+const { authRequired, requireRoles } = require('../middlewares/auth');
+const requireInventarisWrite = requireRoles('admin', 'pengurus', 'staff_admin');
 const { page, escapeHtml, fmtDateOnly } = require('../ui/ui');
 
 router.get('/inventaris', authRequired, async (req, res) => {
+  const cantWrite = ['karyawan_asatidz', 'staff_hr'].includes(req.user?.role);
   const pool = getPool();
   const [rows] = await pool.query(`SELECT * FROM inventaris_aset ORDER BY id ASC`);
 
@@ -12,7 +14,7 @@ router.get('/inventaris', authRequired, async (req, res) => {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <h3>Inventaris Aset</h3>
-        <a class="btn" href="/inventaris/create">+ Tambah Aset</a>
+        ${!cantWrite ? `<a class="btn" href="/inventaris/create">+ Tambah Aset</a>` : ''}
       </div>
       <div style="overflow:auto">
         <table>
@@ -25,7 +27,7 @@ router.get('/inventaris', authRequired, async (req, res) => {
               <th>Kondisi</th>
               <th>Lokasi</th>
               <th>Keterangan</th>
-              <th style="width:100px">Aksi</th>
+              ${!cantWrite ? `<th style="width:100px">Aksi</th>` : ''}
             </tr>
           </thead>
           <tbody>
@@ -38,12 +40,12 @@ router.get('/inventaris', authRequired, async (req, res) => {
               <td><span class="chip" style="background:${r.kondisi === 'baik' ? '#d1fae5' : '#fee2e2'};color:${r.kondisi === 'baik' ? '#065f46' : '#991b1b'}">${r.kondisi}</span></td>
               <td>${escapeHtml(r.lokasi || '-')}</td>
               <td>${escapeHtml(r.keterangan || '-')}</td>
-              <td style="white-space:nowrap">
+              ${!cantWrite ? `<td style="white-space:nowrap">
                 <a class="btn secondary" href="/inventaris/${r.id}/edit">Edit</a>
                 <form method="POST" action="/inventaris/${r.id}/delete" style="display:inline" onsubmit="return confirm('Hapus aset ini?')">
                   <button class="btn secondary" style="color:var(--danger);border-color:var(--danger)" type="submit">Hapus</button>
                 </form>
-              </td>
+              </td>` : ''}
             </tr>
             `).join('') || '<tr><td colspan="8" class="muted">Belum ada aset.</td></tr>'}
           </tbody>
@@ -53,7 +55,7 @@ router.get('/inventaris', authRequired, async (req, res) => {
   res.send(page('Inventaris Aset', tableHtml, req.user));
 });
 
-router.get('/inventaris/create', authRequired, (req, res) => {
+router.get('/inventaris/create', requireInventarisWrite, (req, res) => {
   const formHtml = `
     <div class="card">
       <h3>Tambah Aset</h3>
@@ -84,7 +86,7 @@ router.get('/inventaris/create', authRequired, (req, res) => {
   res.send(page('Tambah Aset', formHtml, req.user));
 });
 
-router.post('/inventaris/create', authRequired, async (req, res) => {
+router.post('/inventaris/create', requireInventarisWrite, async (req, res) => {
   const { kode_barang, nama_aset, merek, tahun, asal_perolehan, jumlah, kondisi, lokasi, tanggal_input, keterangan } = req.body;
   const pool = getPool();
   try {
@@ -98,13 +100,13 @@ router.post('/inventaris/create', authRequired, async (req, res) => {
   }
 });
 
-router.post('/inventaris/:id/delete', authRequired, async (req, res) => {
+router.post('/inventaris/:id/delete', requireInventarisWrite, async (req, res) => {
   const pool = getPool();
   await pool.query(`DELETE FROM inventaris_aset WHERE id=?`, [req.params.id]);
   res.redirect('/inventaris');
 });
 
-router.get('/inventaris/:id/edit', authRequired, async (req, res) => {
+router.get('/inventaris/:id/edit', requireInventarisWrite, async (req, res) => {
   const pool = getPool();
   const [[row]] = await pool.query(`SELECT * FROM inventaris_aset WHERE id=?`, [req.params.id]);
   if (!row) return res.status(404).send(page('Not Found', 'Aset tidak ditemukan', req.user));
@@ -139,7 +141,7 @@ router.get('/inventaris/:id/edit', authRequired, async (req, res) => {
   res.send(page('Edit Aset', formHtml, req.user));
 });
 
-router.post('/inventaris/:id/update', authRequired, async (req, res) => {
+router.post('/inventaris/:id/update', requireInventarisWrite, async (req, res) => {
   const { kode_barang, nama_aset, merek, tahun, asal_perolehan, jumlah, kondisi, lokasi, tanggal_input, keterangan } = req.body;
   const pool = getPool();
   try {

@@ -40,12 +40,13 @@ function raporFormScript(mode, raporId) {
     const ni=document.getElementById('fNoInduk');if(ni)ni.value=p[3]||'';
   }
   let mapelIdx=0,hafalanIdx=0,ekskulIdx=0,prestasiIdx=0;
-  function addMapelRow(nm,na,nh,kkm){
+  function addMapelRow(nm,na,nh,kkm,cp){
     const tr=document.createElement('tr');tr.id='mr'+(mapelIdx++);
     tr.innerHTML='<td><input data-f="mn" placeholder="Nama Mapel" value="'+(nm||'')+'"/></td>'
       +'<td><input type="number" data-f="mkkm" min="0" max="100" style="width:60px" value="'+(kkm??70)+'"/></td>'
       +'<td><input type="number" data-f="ma" min="0" max="100" value="'+(na??'')+'" oninput="autoHuruf(this)"/></td>'
       +'<td><input data-f="mh" style="width:60px" value="'+(nh||'')+'"/></td>'
+      +'<td><input data-f="mcp" placeholder="Capaian Kompetensi" value="'+(cp||'')+'"/></td>'
       +'<td><button type="button" class="del-row" onclick="this.closest(\\u0027tr\\u0027).remove()">✕</button></td>';
     document.getElementById('mapelBody').appendChild(tr);
   }
@@ -87,7 +88,8 @@ function raporFormScript(mode, raporId) {
       const a=parseInt(tr.querySelector('[data-f=ma]').value);
       const h=tr.querySelector('[data-f=mh]').value.trim();
       const k=parseInt(tr.querySelector('[data-f=mkkm]').value);
-      if(n)rows.push({nama:n,angka:isNaN(a)?null:a,huruf:h,kkm:isNaN(k)?70:k});
+      const cp=tr.querySelector('[data-f=mcp]')?tr.querySelector('[data-f=mcp]').value.trim():'';
+      if(n)rows.push({nama:n,angka:isNaN(a)?null:a,huruf:h,kkm:isNaN(k)?70:k,capaian:cp});
     });return rows;
   }
   function getHafalanData(){
@@ -118,7 +120,7 @@ function raporFormScript(mode, raporId) {
   }
   function clearErr(){document.querySelectorAll('.err-input').forEach(e=>e.classList.remove('err-input'));}
   function markErr(el){if(el)el.classList.add('err-input');}
-  function validateForm(){
+  function validateForm(status){
     clearErr();let ok=true;
     const reqIds=${isEdit ? "['fKelas','fSemester','fTahunAjaran']" : "['fKelas','fSemester','fTahunAjaran','santriSel']"};
     reqIds.forEach(id=>{const el=document.getElementById(id);if(!el||!el.value.trim()){markErr(el);ok=false;}});
@@ -126,22 +128,37 @@ function raporFormScript(mode, raporId) {
     document.querySelectorAll('#mapelBody tr').forEach(tr=>{
       const ni=tr.querySelector('[data-f=mn]'),ai=tr.querySelector('[data-f=ma]'),hi=tr.querySelector('[data-f=mh]');
       const n=ni.value.trim(),a=ai.value.trim(),h=hi.value.trim();
-      if(n||a||h){mCount++;if(!n){markErr(ni);ok=false;}if(!a||isNaN(a)||a<0||a>100){markErr(ai);ok=false;}if(!h||!/^[A-E]$/i.test(h)){markErr(hi);ok=false;}}
+      if(n||a||h){
+         mCount++;
+         if(!n){markErr(ni);ok=false;}
+         if(status !== 'draft') {
+            if(!a||isNaN(a)||a<0||a>100){markErr(ai);ok=false;}
+            if(!h||!/^[A-E]$/i.test(h)){markErr(hi);ok=false;}
+         }
+      }
     });
     let hCount=0;
     document.querySelectorAll('#hafalanBody tr').forEach(tr=>{
       const ji=tr.querySelector('[data-f=hj]'),mui=tr.querySelector('[data-f=hmu]'),kei=tr.querySelector('[data-f=hke]'),tai=tr.querySelector('[data-f=hta]'),adi=tr.querySelector('[data-f=had]');
       const j=ji.value.trim(),mu=mui.value.trim(),ke=kei.value.trim(),ta=tai.value.trim(),ad=adi.value.trim();
-      if(j||mu||ke||ta||ad){hCount++;if(!j){markErr(ji);ok=false;}if(!mu||isNaN(mu)||mu<0||mu>100){markErr(mui);ok=false;}if(!ke||isNaN(ke)||ke<0||ke>100){markErr(kei);ok=false;}if(!ta||isNaN(ta)||ta<0||ta>100){markErr(tai);ok=false;}if(!ad||isNaN(ad)||ad<0||ad>100){markErr(adi);ok=false;}}
+      if(j||mu||ke||ta||ad){
+         hCount++;if(!j){markErr(ji);ok=false;}
+         if(status !== 'draft') {
+            if(!mu||isNaN(mu)||mu<0||mu>100){markErr(mui);ok=false;}
+            if(!ke||isNaN(ke)||ke<0||ke>100){markErr(kei);ok=false;}
+            if(!ta||isNaN(ta)||ta<0||ta>100){markErr(tai);ok=false;}
+            if(!ad||isNaN(ad)||ad<0||ad>100){markErr(adi);ok=false;}
+         }
+      }
     });
-    if(!mCount&&!hCount){alert('Isi minimal satu nilai mata pelajaran atau hafalan!');ok=false;}
-    if(!ok){document.getElementById('formMsg').innerHTML='<div class="card" style="background:#fef2f2;border-color:var(--danger);color:#991b1b;margin-top:10px">❌ Terdapat isian yang masih kosong atau tidak valid. Silakan lengkapi terlebih dahulu.</div>';}
+    if(status !== 'draft' && !mCount && !hCount){alert('Isi minimal satu nilai mata pelajaran atau hafalan!');ok=false;}
+    if(!ok){document.getElementById('formMsg').innerHTML='<div class="card" style="background:#fef2f2;border-color:var(--danger);color:#991b1b;margin-top:10px">❌ Terdapat isian yang masih kosong atau tidak valid.' + (status === 'draft' ? '' : ' Anda bisa memilih Simpan Draft jika nilai belum lengkap.') + '</div>';}
     return ok;
   }
   function submitRapor(status){
-    if(!validateForm())return;
+    if(!validateForm(status))return;
     const body={
-      ${isEdit ? `kelas:v('fKelas'),` : `id_santri:document.getElementById('santriSel').value.split('|')[0],nama_santri:document.getElementById('santriSel').value.split('|')[1],no_induk_santri:v('fNoInduk'),kelas:v('fKelas'),`}
+      ${isEdit ? `no_induk_santri:v('fNoInduk'),kelas:v('fKelas'),` : `id_santri:document.getElementById('santriSel').value.split('|')[0],nama_santri:document.getElementById('santriSel').value.split('|')[1],no_induk_santri:v('fNoInduk'),kelas:v('fKelas'),`}
       semester:v('fSemester'),tahun_ajaran:v('fTahunAjaran'),status_rapor:status,
       nama_musyrif:v('fMusyrif'),nama_mudir:v('fMudir'),tanggal_rapor:v('fTanggalRapor'),
       total_hari_efektif:parseInt(v('fHariEfektif'))||0,jumlah_hadir:parseInt(v('fHadir'))||0,
@@ -158,9 +175,12 @@ function raporFormScript(mode, raporId) {
     const url=${isEdit ? `'/akademik/rapor/'+v('raporId')+'/update'` : `'/akademik/rapor/create'`};
     fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     .then(r=>r.json()).then(d=>{
-      if(d.ok){window.location.href='/akademik/rapor/'+(d.raporId||${isEdit ? `v('raporId')` : `''`});}
-      else{alert('Error: '+(d.error||'Gagal'));document.querySelectorAll('.btn').forEach(b=>{b.disabled=false;b.style.opacity='';b.style.pointerEvents='';});}
-    }).catch(()=>{alert('Terjadi kesalahan jaringan.');document.querySelectorAll('.btn').forEach(b=>{b.disabled=false;b.style.opacity='';b.style.pointerEvents='';});});
+      if(d.ok){
+        if(d.targetUserId) window.location.href='/akademik/rapor/santri/'+d.targetUserId;
+        else window.location.href='/akademik/rapor/'+(d.raporId||${isEdit ? `v('raporId')` : `''`});
+      }
+      else{alert('Data belum tersimpan. Terdapat kendala: '+(d.error||'Gagal menyimpan'));document.querySelectorAll('.btn').forEach(b=>{b.disabled=false;b.style.opacity='';b.style.pointerEvents='';});}
+    }).catch(()=>{alert('Terjadi kesalahan jaringan. Data belum tersimpan.');document.querySelectorAll('.btn').forEach(b=>{b.disabled=false;b.style.opacity='';b.style.pointerEvents='';});});
   }
   </script>`;
 }
@@ -169,7 +189,8 @@ function raporFormSections(data) {
   const r = data || {};
   const kOpts = kelasOpts(r.kelas);
   const defaultTA = r.tahun_ajaran || (new Date().getMonth() > 5 ? new Date().getFullYear() + '/' + (new Date().getFullYear() + 1) : (new Date().getFullYear() - 1) + '/' + new Date().getFullYear());
-  const today = new Date().toISOString().slice(0, 10);
+  const formatYMD = d => { if(!d) return ''; try{ const dt=new Date(d); return isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0,10); }catch(e){return '';} };
+  const today = formatYMD(new Date());
   const kelasNextOpts = kelasOpts(r.kelas_selanjutnya);
 
   return `
@@ -183,7 +204,7 @@ function raporFormSections(data) {
         <div><label>Tahun Ajaran</label><input id="fTahunAjaran" value="${escapeHtml(defaultTA)}" placeholder="2024/2025" required/></div>
         <div><label>Musyrif/Musyrifah</label><input id="fMusyrif" value="${escapeHtml(r.nama_musyrif || '')}" placeholder="Wali kelas"/></div>
         <div><label>Mudir Pesantren</label><input id="fMudir" value="${escapeHtml(r.nama_mudir || '')}" placeholder="Nama mudir"/></div>
-        <div><label>Tanggal Rapor</label><input type="date" id="fTanggalRapor" value="${r.tanggal_rapor || today}"/></div>
+        <div><label>Tanggal Rapor</label><input type="date" id="fTanggalRapor" value="${r.tanggal_rapor ? formatYMD(r.tanggal_rapor) : today}"/></div>
       </div>
     </div>
 
@@ -203,11 +224,11 @@ function raporFormSections(data) {
       <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
         <div><label>Sikap Spiritual</label><select id="fSikapSpiritual">
           <option value="">- Pilih -</option>
-          ${['A','B','C','D'].map(g => `<option value="${g}" ${r.sikap_spiritual === g ? 'selected' : ''}>${g} — ${sikapLabels[g]}</option>`).join('')}
+          ${['A', 'B', 'C', 'D'].map(g => `<option value="${g}" ${r.sikap_spiritual === g ? 'selected' : ''}>${g} — ${sikapLabels[g]}</option>`).join('')}
         </select></div>
         <div><label>Sikap Sosial</label><select id="fSikapSosial">
           <option value="">- Pilih -</option>
-          ${['A','B','C','D'].map(g => `<option value="${g}" ${r.sikap_sosial === g ? 'selected' : ''}>${g} — ${sikapLabels[g]}</option>`).join('')}
+          ${['A', 'B', 'C', 'D'].map(g => `<option value="${g}" ${r.sikap_sosial === g ? 'selected' : ''}>${g} — ${sikapLabels[g]}</option>`).join('')}
         </select></div>
         <div style="grid-column:span 2"><label>Catatan Akhlak</label><textarea id="fCatatanAkhlak" rows="2" placeholder="Deskripsi sikap santri...">${escapeHtml(r.catatan_akhlak || '')}</textarea></div>
       </div>
@@ -215,7 +236,7 @@ function raporFormSections(data) {
 
     <!-- Section 4: Mata Pelajaran -->
     <div class="card section"><div class="sec-title"><span class="sec-icon">📚</span><h3>Nilai Mata Pelajaran</h3></div>
-      <div style="overflow:auto"><table id="tblMapel"><thead><tr><th>Nama Mata Pelajaran</th><th>KKM</th><th>Nilai Angka</th><th>Nilai Huruf</th><th></th></tr></thead>
+      <div style="overflow:auto"><table id="tblMapel"><thead><tr><th>Nama Mata Pelajaran</th><th>KKM</th><th>Nilai Angka</th><th>Nilai Huruf</th><th>Capaian Kompetensi</th><th></th></tr></thead>
       <tbody id="mapelBody"></tbody></table></div>
       <button type="button" class="add-row" onclick="addMapelRow()" style="margin-top:10px">+ Tambah Mata Pelajaran</button>
     </div>

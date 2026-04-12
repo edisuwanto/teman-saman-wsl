@@ -1,12 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const { getPool } = require('../db/pool');
-const { authRequired } = require('../middlewares/auth');
+const { authRequired, requireRoles } = require('../middlewares/auth');
+const requireKeuanganWrite = requireRoles('admin', 'pengurus', 'staff_admin');
 const { page, escapeHtml, fmtDateOnly, monthOptions, MONTHS } = require('../ui/ui');
 
 // --- SMART & COFFEE SHOP SHARED LOGIC ---
 
 async function handleFinanceList(req, res, title, table, urlBase) {
+  const isHr = req.user?.role === 'staff_hr';
   const pool = getPool();
   const [rawRows] = await pool.query(`SELECT * FROM ${table} LIMIT 200`);
   // Sort by month order (Januari → Desember), then by tanggal ASC within same month
@@ -59,7 +61,7 @@ async function handleFinanceList(req, res, title, table, urlBase) {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <h3>${title}</h3>
-        <a class="btn" href="${urlBase}/create">+ Input Data</a>
+        ${!isHr ? `<a class="btn" href="${urlBase}/create">+ Input Data</a>` : ''}
       </div>
       <div style="overflow:auto">
         <table>
@@ -71,7 +73,7 @@ async function handleFinanceList(req, res, title, table, urlBase) {
               <th>Pengeluaran</th>
               <th>Total Kas</th>
               <th>Keterangan</th>
-              <th style="width:100px">Aksi</th>
+              ${!isHr ? `<th style="width:100px">Aksi</th>` : ''}
             </tr>
           </thead>
           <tbody>
@@ -83,12 +85,12 @@ async function handleFinanceList(req, res, title, table, urlBase) {
               <td style="color:var(--danger)">${Number(r.pengeluaran).toLocaleString('id-ID')}</td>
               <td><strong>${(Number(r.pemasukan) - Number(r.pengeluaran)).toLocaleString('id-ID')}</strong></td>
               <td>${escapeHtml(r.keterangan || '-')}</td>
-              <td style="white-space:nowrap">
+              ${!isHr ? `<td style="white-space:nowrap">
                 <a class="btn secondary" href="${urlBase}/${r.id}/edit">Edit</a>
                 <form method="POST" action="${urlBase}/${r.id}/delete" style="display:inline" onsubmit="return confirm('Hapus data ini?')">
                   <button class="btn secondary" style="color:var(--danger);border-color:var(--danger)" type="submit">Hapus</button>
                 </form>
-              </td>
+              </td>` : ''}
             </tr>
             `).join('') || '<tr><td colspan="7" class="muted">Belum ada data.</td></tr>'}
           </tbody>
@@ -186,22 +188,23 @@ async function handleFinanceUpdate(req, res, table, urlBase) {
 
 // SMART
 router.get('/keuangan/smart', authRequired, (req, res) => handleFinanceList(req, res, 'Keuangan Smart', 'smart', '/keuangan/smart'));
-router.get('/keuangan/smart/create', authRequired, (req, res) => handleFinanceCreate(req, res, 'Keuangan Smart', '/keuangan/smart'));
-router.post('/keuangan/smart/create', authRequired, (req, res) => handleFinancePost(req, res, 'smart', '/keuangan/smart'));
-router.get('/keuangan/smart/:id/edit', authRequired, (req, res) => handleFinanceEdit(req, res, 'Keuangan Smart', 'smart', '/keuangan/smart'));
-router.post('/keuangan/smart/:id/update', authRequired, (req, res) => handleFinanceUpdate(req, res, 'smart', '/keuangan/smart'));
-router.post('/keuangan/smart/:id/delete', authRequired, (req, res) => handleFinanceDelete(req, res, 'smart', '/keuangan/smart'));
+router.get('/keuangan/smart/create', requireKeuanganWrite, (req, res) => handleFinanceCreate(req, res, 'Keuangan Smart', '/keuangan/smart'));
+router.post('/keuangan/smart/create', requireKeuanganWrite, (req, res) => handleFinancePost(req, res, 'smart', '/keuangan/smart'));
+router.get('/keuangan/smart/:id/edit', requireKeuanganWrite, (req, res) => handleFinanceEdit(req, res, 'Keuangan Smart', 'smart', '/keuangan/smart'));
+router.post('/keuangan/smart/:id/update', requireKeuanganWrite, (req, res) => handleFinanceUpdate(req, res, 'smart', '/keuangan/smart'));
+router.post('/keuangan/smart/:id/delete', requireKeuanganWrite, (req, res) => handleFinanceDelete(req, res, 'smart', '/keuangan/smart'));
 
 // COFFEE SHOP
 router.get('/keuangan/coffee-shop', authRequired, (req, res) => handleFinanceList(req, res, 'Keuangan Coffee Shop', 'coffee_shop', '/keuangan/coffee-shop'));
-router.get('/keuangan/coffee-shop/create', authRequired, (req, res) => handleFinanceCreate(req, res, 'Keuangan Coffee Shop', '/keuangan/coffee-shop'));
-router.post('/keuangan/coffee-shop/create', authRequired, (req, res) => handleFinancePost(req, res, 'coffee_shop', '/keuangan/coffee-shop'));
-router.get('/keuangan/coffee-shop/:id/edit', authRequired, (req, res) => handleFinanceEdit(req, res, 'Keuangan Coffee Shop', 'coffee_shop', '/keuangan/coffee-shop'));
-router.post('/keuangan/coffee-shop/:id/update', authRequired, (req, res) => handleFinanceUpdate(req, res, 'coffee_shop', '/keuangan/coffee-shop'));
-router.post('/keuangan/coffee-shop/:id/delete', authRequired, (req, res) => handleFinanceDelete(req, res, 'coffee_shop', '/keuangan/coffee-shop'));
+router.get('/keuangan/coffee-shop/create', requireKeuanganWrite, (req, res) => handleFinanceCreate(req, res, 'Keuangan Coffee Shop', '/keuangan/coffee-shop'));
+router.post('/keuangan/coffee-shop/create', requireKeuanganWrite, (req, res) => handleFinancePost(req, res, 'coffee_shop', '/keuangan/coffee-shop'));
+router.get('/keuangan/coffee-shop/:id/edit', requireKeuanganWrite, (req, res) => handleFinanceEdit(req, res, 'Keuangan Coffee Shop', 'coffee_shop', '/keuangan/coffee-shop'));
+router.post('/keuangan/coffee-shop/:id/update', requireKeuanganWrite, (req, res) => handleFinanceUpdate(req, res, 'coffee_shop', '/keuangan/coffee-shop'));
+router.post('/keuangan/coffee-shop/:id/delete', requireKeuanganWrite, (req, res) => handleFinanceDelete(req, res, 'coffee_shop', '/keuangan/coffee-shop'));
 
 // PESANTREN
 router.get('/keuangan/pesantren', authRequired, async (req, res) => {
+  const isHr = req.user?.role === 'staff_hr';
   const pool = getPool();
   const [rows] = await pool.query(`SELECT * FROM pesantren_keuangan ORDER BY tanggal DESC LIMIT 100`);
 
@@ -211,7 +214,7 @@ router.get('/keuangan/pesantren', authRequired, async (req, res) => {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <h3>Keuangan Pesantren</h3>
-        <a class="btn" href="/keuangan/pesantren/create">+ Transaksi Baru</a>
+        ${!isHr ? `<a class="btn" href="/keuangan/pesantren/create">+ Transaksi Baru</a>` : ''}
       </div>
       <div style="overflow:auto">
         <table>
@@ -222,7 +225,7 @@ router.get('/keuangan/pesantren', authRequired, async (req, res) => {
               <th>Jenis</th>
               <th>Jumlah</th>
               <th>Keterangan</th>
-              <th style="width:100px">Aksi</th>
+              ${!isHr ? `<th style="width:100px">Aksi</th>` : ''}
             </tr>
           </thead>
           <tbody>
@@ -233,11 +236,11 @@ router.get('/keuangan/pesantren', authRequired, async (req, res) => {
               <td><span class="chip" style="background:${r.jenis === 'pemasukan' ? '#d1fae5' : '#fee2e2'};color:${r.jenis === 'pemasukan' ? '#065f46' : '#991b1b'}">${r.jenis}</span></td>
               <td>${Number(r.jumlah).toLocaleString('id-ID')}</td>
               <td>${escapeHtml(r.keterangan || '-')}</td>
-              <td style="white-space:nowrap">
+              ${!isHr ? `<td style="white-space:nowrap">
                  <form method="POST" action="/keuangan/pesantren/${r.id}/delete" style="display:inline" onsubmit="return confirm('Hapus transaksi ini?')">
                   <button class="btn secondary" style="color:var(--danger);border-color:var(--danger)" type="submit">Hapus</button>
                 </form>
-              </td>
+              </td>` : ''}
             </tr>
             `).join('') || '<tr><td colspan="6" class="muted">Belum ada transaksi.</td></tr>'}
           </tbody>
@@ -247,7 +250,7 @@ router.get('/keuangan/pesantren', authRequired, async (req, res) => {
   res.send(page('Keuangan Pesantren', tableHtml, req.user));
 });
 
-router.get('/keuangan/pesantren/create', authRequired, (req, res) => {
+router.get('/keuangan/pesantren/create', requireKeuanganWrite, (req, res) => {
   const formHtml = `
     <div class="card">
       <h3>Input Transaksi Pesantren</h3>
@@ -273,7 +276,7 @@ router.get('/keuangan/pesantren/create', authRequired, (req, res) => {
   res.send(page('Input Transaksi', formHtml, req.user));
 });
 
-router.post('/keuangan/pesantren/create', authRequired, async (req, res) => {
+router.post('/keuangan/pesantren/create', requireKeuanganWrite, async (req, res) => {
   const { tanggal, nama_transaksi, jenis, jumlah, keterangan } = req.body;
   const pool = getPool();
   try {
@@ -287,7 +290,7 @@ router.post('/keuangan/pesantren/create', authRequired, async (req, res) => {
   }
 });
 
-router.post('/keuangan/pesantren/:id/delete', authRequired, async (req, res) => {
+router.post('/keuangan/pesantren/:id/delete', requireKeuanganWrite, async (req, res) => {
   const pool = getPool();
   await pool.query(`DELETE FROM pesantren_keuangan WHERE id=?`, [req.params.id]);
   res.redirect('/keuangan/pesantren');
