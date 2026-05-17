@@ -11,17 +11,28 @@ router.get('/login', (req, res) => {
     if (u) return res.redirect('/dashboard');
 
     res.send(page('Masuk', `
-    <div class="card" style="max-width:460px">
+    <div style="display:flex;justify-content:center;padding:20px 0">
+    <div class="card" style="max-width:440px;width:100%;padding:32px">
+      <div style="text-align:center;margin-bottom:24px">
+        <div style="width:56px;height:56px;border-radius:50%;background:var(--brand-soft);display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:1.6rem">🔐</div>
+        <h2 style="margin:0 0 4px;font-size:1.3rem;color:var(--text)">Masuk ke Akun Anda</h2>
+        <p class="muted" style="margin:0;font-size:.88rem">Silakan masuk dengan akun yang sudah terdaftar</p>
+      </div>
       <form method="POST" action="/api/login" aria-label="Form Login">
-        <div style="display:grid;gap:10px">
-          <div><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="username" placeholder="Masukkan email anda yang sudah terdaftar pada sistem."/></div>
-          <div><label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••"/></div>
-          <button class="btn" type="submit" aria-label="Masuk">Masuk</button>
-          <p class="muted">Keamanan data adalah prioritas kami. Portal ini didedikasikan sepenuhnya untuk operasional dan komunikasi tim Sam'an. Untuk melindungi informasi sensitif, hanya pengguna internal yang memiliki otorisasi yang diizinkan untuk masuk.</p>
-          <p class="muted">Pastikan Anda memasukkan email dan kata sandi resmi untuk akses yang aman.</p>
-
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" required autocomplete="username" placeholder="Masukkan email resmi anda yang terdapat pada sistem."/>
         </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••"/>
+        </div>
+        <button class="btn w-full" type="submit" style="width:100%;justify-content:center;padding:12px" aria-label="Masuk">Masuk</button>
       </form>
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--line)">
+        <p class="muted" style="font-size:.82rem;line-height:1.6;margin:0;text-align:center">Portal ini didedikasikan untuk operasional dan komunikasi tim Sam'an. Hanya pengguna internal yang memiliki otorisasi yang diizinkan untuk masuk.</p>
+      </div>
+    </div>
     </div>
   `));
 });

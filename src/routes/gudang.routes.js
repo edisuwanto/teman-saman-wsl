@@ -74,7 +74,7 @@ async function handleGudangCreate(req, res, kategori, title, urlBase) {
             </select>
           </div>
           <div><label>Lokasi Penyimpanan</label><input name="lokasi"/></div>
-          <div><label>Tanggal Update</label><input type="date" name="tanggal_update" value="${new Date().toISOString().split('T')[0]}"/></div>
+          <div><label>Tanggal Update</label><input type="date" name="tanggal_update" value="${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })}"/></div>
           <div style="grid-column:span 2"><label>Deskripsi</label><textarea name="deskripsi"></textarea></div>
         </div>
         <div style="margin-top:16px;display:flex;gap:10px">
@@ -126,7 +126,7 @@ async function handleGudangEdit(req, res, kategori, title, urlBase) {
             </select>
           </div>
           <div><label>Lokasi Penyimpanan</label><input name="lokasi" value="${escapeHtml(row.lokasi || '')}"/></div>
-          <div><label>Tanggal Update</label><input type="date" name="tanggal_update" value="${row.tanggal_update ? new Date(row.tanggal_update).toISOString().split('T')[0] : ''}"/></div>
+          <div><label>Tanggal Update</label><input type="date" name="tanggal_update" value="${row.tanggal_update ? new Date(row.tanggal_update).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) : ''}"/></div>
           <div style="grid-column:span 2"><label>Deskripsi</label><textarea name="deskripsi">${escapeHtml(row.deskripsi || '')}</textarea></div>
         </div>
         <div style="margin-top:16px;display:flex;gap:10px">

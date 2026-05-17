@@ -60,15 +60,15 @@ router.get('/dashboard', authRequired, async (req, res) => {
         display:flex; flex-direction:column; align-items:center; text-align:center;
         padding:24px 16px 20px; border-radius:var(--radius); border:1px solid var(--line);
         background:var(--bg-elev); text-decoration:none; color:var(--text);
-        box-shadow:0 4px 14px rgba(7,48,28,.06);
-        transition:transform 200ms, box-shadow 200ms, border-color 200ms;
+        box-shadow:var(--shadow);
+        transition:transform 180ms, box-shadow 180ms, border-color 180ms;
         position:relative; overflow:hidden;
-      " onmouseover="this.style.transform='translateY(-4px)';this.style.boxShadow='0 12px 28px rgba(31,158,105,.15)';this.style.borderColor='var(--brand)'"
-         onmouseout="this.style.transform='';this.style.boxShadow='0 4px 14px rgba(7,48,28,.06)';this.style.borderColor='var(--line)'">
+      " onmouseover="this.style.transform='translateY(-4px)';this.style.boxShadow='0 10px 28px rgba(14,165,233,.14)';this.style.borderColor='var(--brand)'"
+         onmouseout="this.style.transform='';this.style.boxShadow='';this.style.borderColor='var(--line)'">
         <div style="
           font-size:2.2rem; width:56px; height:56px; display:flex; align-items:center; justify-content:center;
-          border-radius:16px; background:linear-gradient(135deg, var(--brand-soft), #e0f5eb);
-          margin-bottom:12px; box-shadow:0 4px 12px rgba(31,158,105,.1);
+          border-radius:14px; background:var(--brand-soft);
+          margin-bottom:12px;
         ">${icon}</div>
         <div style="font-weight:700; font-size:0.95rem; margin-bottom:4px; color:var(--brand-700)">${title}</div>
         <div style="font-size:0.82rem; color:var(--muted); line-height:1.4">${desc}</div>
@@ -91,15 +91,15 @@ router.get('/dashboard', authRequired, async (req, res) => {
     const unreadCount = allItems.filter(i => Number(i.is_read) !== 1).length;
 
     const tipeBadge = (tipe) => tipe === 'izin'
-      ? '<span style="background:#e67e22;color:#fff;padding:2px 8px;border-radius:10px;font-size:0.75rem;white-space:nowrap">Izin Penelitian</span>'
-      : '<span style="background:#8e44ad;color:#fff;padding:2px 8px;border-radius:10px;font-size:0.75rem;white-space:nowrap">Kritik & Saran</span>';
+      ? '<span class="badge blue">📋 Izin Penelitian</span>'
+      : '<span class="badge" style="background:var(--accent);color:#e0f2fe">💬 Kritik & Saran</span>';
 
     const rowsHtml = allItems.length > 0 ? allItems.map(item => {
       const isUnread = Number(item.is_read) !== 1;
-      const rowStyle = isUnread ? 'background:var(--bg2,#f0f4ff);font-weight:bold' : '';
+      const rowStyle = isUnread ? 'background:var(--brand-softer);font-weight:bold' : '';
       const statusBadge = isUnread
-        ? '<span style="display:inline-flex;align-items:center;gap:3px;background:#3498db;color:#fff;padding:2px 8px;border-radius:10px;font-size:0.75rem;white-space:nowrap">✉ Baru</span>'
-        : '<span style="display:inline-flex;align-items:center;gap:3px;background:#2ecc71;color:#fff;padding:2px 8px;border-radius:10px;font-size:0.75rem;white-space:nowrap">✓ Dibaca</span>';
+        ? '<span class="badge blue">✉ Baru</span>'
+        : '<span class="badge green">✓ Dibaca</span>';
       const subjekPreview = (item.subjek || '').length > 60 ? item.subjek.substring(0, 60) + '…' : (item.subjek || '-');
       const linkUrl = item.tipe === 'izin' ? '/inbox/read/izin/' + item.id : '/inbox/read/kritik/' + item.id;
       return `
@@ -115,7 +115,7 @@ router.get('/dashboard', authRequired, async (req, res) => {
     inboxHtml = `
     <div class="card" style="margin-top:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">📬 Inbox ${unreadCount > 0 ? `<span style="background:var(--danger,#e74c3c);color:#fff;padding:2px 10px;border-radius:12px;font-size:0.8rem;font-weight:bold;margin-left:6px">${unreadCount} baru</span>` : ''}</h3>
+        <h3 style="margin:0">📬 Inbox ${unreadCount > 0 ? `<span class="badge red" style="margin-left:6px">${unreadCount} baru</span>` : ''}</h3>
         ${unreadCount > 0 ? `
         <form method="POST" action="/inbox/read-all" style="display:inline">
           <button class="btn secondary" style="padding:4px 12px;font-size:0.8rem" type="submit">✓ Tandai Semua Dibaca</button>

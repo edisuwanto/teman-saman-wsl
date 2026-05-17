@@ -36,7 +36,7 @@ function setupSecurity(app) {
                     "script-src-attr": ["'self'", "'unsafe-inline'"],
                     "connect-src": ["'self'"],
                     frameSrc: ["'self'", "https://us02web.zoom.us"],
-                    upgradeInsecureRequests: null,
+                    // upgradeInsecureRequests: null, // Aktif di production (HTTPS)
                 },
             },
             referrerPolicy: { policy: 'no-referrer' },

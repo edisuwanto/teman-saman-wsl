@@ -2,15 +2,15 @@ const express = require('express');
 const router = express.Router();
 const { getPool } = require('../db/pool');
 const { page, escapeHtml, fmtDateOnly, fmtTime24Dot, monthOptions } = require('../ui/ui');
-const { authRequired, requireRoles } = require('../middlewares/auth');
+const { authRequired, requireRoles, forbidRoles } = require('../middlewares/auth');
 
 // --- ADMIN RECAP (MANAGE) ---
-router.get('/presensi/manage', authRequired, requireRoles('admin', 'pengurus', 'staff_admin', 'staff_hr'), async (req, res) => {
+router.get('/presensi/manage', authRequired, requireRoles('admin', 'pengurus', 'staff_admin', 'staff_hr', 'karyawan_asatidz'), async (req, res) => {
   const pool = getPool();
   const { tanggal, role, q } = req.query;
 
-  const today = new Date().toISOString().split('T')[0];
-  const nowTime = new Date().toTimeString().slice(0, 5);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  const nowTime = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
   const filterDate = tanggal || today;
 
   let query = `SELECT p.*, u.name as user_name, r.name as role_name 
@@ -193,10 +193,19 @@ router.get('/presensi/manage', authRequired, requireRoles('admin', 'pengurus', '
       <td>${r.jabatan === 'asatidz' ? escapeHtml(r.halaqoh || '-') : '-'}</td>
       <td>${escapeHtml(r.keterangan || '-')}</td>
       <td>
-        ${r.user_id === req.user.id ? `
-        <form method="POST" action="/presensi/${r.id}/delete_admin" style="display:inline" onsubmit="return confirm('Hapus presensi ini?')">
-           <button class="btn secondary" style="color:var(--danger);border-color:var(--danger);padding:4px 8px;font-size:0.8rem" type="submit">Hapus</button>
-        </form>` : '-'}
+        ${(() => {
+          const canManageAll = ['admin', 'pengurus', 'staff_admin'].includes(req.user.role);
+          if (canManageAll) {
+            return `<form method="POST" action="/presensi/${r.id}/delete_admin" style="display:inline" onsubmit="return confirm('Hapus presensi ini?')">
+                      <button class="btn secondary" style="color:var(--danger);border-color:var(--danger);padding:4px 8px;font-size:0.8rem" type="submit">Hapus</button>
+                    </form>`;
+          } else if (r.user_id === req.user.id) {
+            return `<form method="POST" action="/presensi/${r.id}/delete" style="display:inline" onsubmit="return confirm('Hapus presensi ini?')">
+                      <button class="btn secondary" style="color:var(--danger);border-color:var(--danger);padding:4px 8px;font-size:0.8rem" type="submit">Hapus</button>
+                    </form>`;
+          }
+          return '-';
+        })()}
       </td>
     </tr>`).join('') || '<tr><td colspan="11" class="muted" style="text-align:center">Tidak ada data presensi pada tanggal ini.</td></tr>';
 
@@ -256,9 +265,9 @@ router.get('/presensi/manage', authRequired, requireRoles('admin', 'pengurus', '
 });
 
 // --- DOWNLOAD CSV REKAP HARIAN ---
-router.get('/presensi/manage/download', authRequired, requireRoles('admin', 'pengurus', 'staff_admin', 'staff_hr'), async (req, res) => {
+router.get('/presensi/manage/download', authRequired, requireRoles('admin', 'pengurus', 'staff_admin', 'staff_hr', 'karyawan_asatidz'), async (req, res) => {
   const pool = getPool();
-  const tanggal = req.query.tanggal || new Date().toISOString().split('T')[0];
+  const tanggal = req.query.tanggal || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 
   const [rows] = await pool.query(
     `SELECT p.nama, p.jabatan, p.tanggal, p.waktu_masuk, p.kehadiran, p.mode, p.waktu_pulang, p.mata_pelajaran, p.halaqoh, p.keterangan
@@ -293,10 +302,10 @@ router.get('/presensi/manage/download', authRequired, requireRoles('admin', 'pen
 // --- PERSONAL ACTIONS ---
 
 // List & Form Presensi (Personal)
-router.get('/presensi', authRequired, async (req, res) => {
+router.get('/presensi', authRequired, forbidRoles('santri'), async (req, res) => {
   const pool = getPool();
   const userId = req.user.id;
-  const today = new Date().toISOString().split('T')[0];
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 
   // Global Check In/Out Data for Today (Show everyone)
   const [todayGlobal] = await pool.query(`SELECT * FROM presensi WHERE tanggal =? ORDER BY waktu_masuk DESC`, [today]);
@@ -359,7 +368,7 @@ router.get('/presensi', authRequired, async (req, res) => {
              <div><label>Nama Lengkap</label><input name="nama" value="${escapeHtml(req.user.name)}" readonly style="background:var(--bg-subtle)"/></div>
              <div class="grid" style="grid-template-columns: 1fr 1fr; gap:12px">
                 <div><label>Tanggal</label><input type="date" name="tanggal" value="${today}" readonly style="background:var(--bg-subtle)"/></div>
-                <div><label>Waktu Masuk</label><input type="time" name="waktu_masuk" value="${new Date().toTimeString().slice(0, 5)}" required/></div>
+                <div><label>Waktu Masuk</label><input type="time" name="waktu_masuk" value="${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' })}" required/></div>
              </div>
              
              <div class="grid" style="grid-template-columns: 1fr 1fr; gap:12px">
@@ -401,7 +410,7 @@ router.get('/presensi', authRequired, async (req, res) => {
           <input type="hidden" name="id" value="${lastRecord.id}"/>
           <div class="grid" style="grid-template-columns: 1fr; gap:12px">
              <div><label>Nama Lengkap</label><input value="${escapeHtml(lastRecord.nama)}" readonly style="background:var(--bg-subtle)"/></div>
-             <div><label>Waktu Pulang</label><input type="time" name="waktu_pulang" value="${new Date().toTimeString().slice(0, 5)}" required/></div>
+             <div><label>Waktu Pulang</label><input type="time" name="waktu_pulang" value="${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' })}" required/></div>
              <div><label>Keterangan (Update)</label><textarea name="keterangan" rows="2">${escapeHtml(lastRecord.keterangan || '')}</textarea></div>
           </div>
           <div style="margin-top:20px"><button class="btn warning" type="submit">Simpan Check Out</button></div>
@@ -473,7 +482,7 @@ router.get('/presensi', authRequired, async (req, res) => {
   res.send(page('Presensi Saya', html, req.user));
 });
 
-router.post('/presensi/checkin', authRequired, async (req, res) => {
+router.post('/presensi/checkin', authRequired, forbidRoles('santri'), async (req, res) => {
   const { jabatan, nama, tanggal, kehadiran, mode, waktu_masuk, mata_pelajaran, halaqoh, keterangan, redirect_to } = req.body;
   const pool = getPool();
   const user = req.user;
@@ -498,7 +507,7 @@ router.post('/presensi/checkin', authRequired, async (req, res) => {
   }
 });
 
-router.post('/presensi/checkout', authRequired, async (req, res) => {
+router.post('/presensi/checkout', authRequired, forbidRoles('santri'), async (req, res) => {
   const { id, waktu_pulang, keterangan, mata_pelajaran, halaqoh, redirect_to } = req.body;
   const pool = getPool();
   const allowedRedirects = ['/dashboard', '/presensi/manage'];
@@ -518,10 +527,11 @@ router.post('/presensi/checkout', authRequired, async (req, res) => {
   }
 });
 
-router.post('/presensi/:id/delete', authRequired, async (req, res) => {
+router.post('/presensi/:id/delete', authRequired, forbidRoles('santri'), async (req, res) => {
   const pool = getPool();
   await pool.query(`DELETE FROM presensi WHERE id=? AND user_id=?`, [req.params.id, req.user.id]);
-  res.redirect('/presensi');
+  const ref = req.get('Referrer') || '/dashboard';
+  res.redirect(ref);
 });
 
 router.post('/presensi/:id/delete_admin', authRequired, requireRoles('admin', 'pengurus', 'staff_admin'), async (req, res) => {

@@ -50,9 +50,36 @@ function requireRoles(...roles) {
     };
 }
 
+function forbidRoles(...roles) {
+    return async (req, res, next) => {
+        try {
+            const pool = getPool();
+            const [[u]] = await pool.query(
+                `SELECT u.id, r.name as role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?`,
+                [req.user.id]
+            );
+
+            if (!u) return res.status(401).send('Unauthorized');
+
+            if (roles.includes(u.role)) {
+                return res.status(403).send(page(
+                    'Akses Ditolak',
+                    `<div class="card">Fitur ini tidak tersedia untuk role Anda.</div>`,
+                    req.user
+                ));
+            }
+            next();
+        } catch (e) {
+            console.error(e);
+            res.status(500).send('Internal Server Error');
+        }
+    };
+}
+
 module.exports = {
     signToken,
     getUserFromReq,
     authRequired,
-    requireRoles
+    requireRoles,
+    forbidRoles
 };

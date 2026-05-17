@@ -74,7 +74,7 @@ router.get('/inventaris/create', requireInventarisWrite, (req, res) => {
             </select>
           </div>
           <div><label>Lokasi</label><input name="lokasi"/></div>
-          <div><label>Tanggal Input</label><input type="date" name="tanggal_input" value="${new Date().toISOString().split('T')[0]}"/></div>
+          <div><label>Tanggal Input</label><input type="date" name="tanggal_input" value="${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })}"/></div>
           <div style="grid-column:span 2"><label>Keterangan</label><textarea name="keterangan"></textarea></div>
         </div>
         <div style="margin-top:16px;display:flex;gap:10px">
@@ -129,7 +129,7 @@ router.get('/inventaris/:id/edit', requireInventarisWrite, async (req, res) => {
             </select>
           </div>
           <div><label>Lokasi</label><input name="lokasi" value="${escapeHtml(row.lokasi || '')}"/></div>
-          <div><label>Tanggal Input</label><input type="date" name="tanggal_input" value="${row.tanggal_input ? new Date(row.tanggal_input).toISOString().split('T')[0] : ''}"/></div>
+          <div><label>Tanggal Input</label><input type="date" name="tanggal_input" value="${row.tanggal_input ? new Date(row.tanggal_input).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) : ''}"/></div>
           <div style="grid-column:span 2"><label>Keterangan</label><textarea name="keterangan">${escapeHtml(row.keterangan || '')}</textarea></div>
         </div>
         <div style="margin-top:16px;display:flex;gap:10px">

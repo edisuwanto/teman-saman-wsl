@@ -435,7 +435,7 @@ router.get('/data/:type/:id/edit', authRequired, validateModule, async (req, res
         // Format date for input type=date
         if (f.type === 'date' && val) {
             const d = new Date(val);
-            if (!isNaN(d)) val = d.toISOString().split('T')[0];
+            if (!isNaN(d)) val = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
         }
 
         let input = '';

@@ -13,11 +13,11 @@ router.get('/kontak-info', async (req, res) => {
   const isAdmin = req.user && ['admin', 'pengurus'].includes(req.user.role);
 
   const contacts = [
-    { icon: '🏛️', dept: 'Kebijakan Pesantren', name: 'Ustadz Ridwan', color: '#2c3e50', gradient: 'linear-gradient(135deg, #2c3e50, #3498db)' },
-    { icon: '👥', dept: 'Sumber Daya Manusia', name: 'Ustadz Dani', color: '#8e44ad', gradient: 'linear-gradient(135deg, #8e44ad, #9b59b6)' },
-    { icon: '📚', dept: 'Kurikulum', name: 'Ustadz Zuhud', color: '#27ae60', gradient: 'linear-gradient(135deg, #27ae60, #2ecc71)' },
-    { icon: '💰', dept: 'Administrasi & Keuangan', name: 'Ustadz Sandi', color: '#e67e22', gradient: 'linear-gradient(135deg, #e67e22, #f39c12)' },
-    { icon: '💻', dept: 'Bisnis & IT', name: 'Ustadz Edi', color: '#e74c3c', gradient: 'linear-gradient(135deg, #e74c3c, #c0392b)' },
+    { icon: '🏛️', dept: 'Kebijakan Pesantren', name: 'Ustadz Ridwan', gradient: 'linear-gradient(135deg, #0c4a6e, #0284c7)' },
+    { icon: '👥', dept: 'Sumber Daya Manusia', name: 'Ustadz Dani', gradient: 'linear-gradient(135deg, #1e3a5f, #0369a1)' },
+    { icon: '📚', dept: 'Kurikulum', name: 'Ustadz Zuhud', gradient: 'linear-gradient(135deg, #075985, #0ea5e9)' },
+    { icon: '💰', dept: 'Administrasi & Keuangan', name: 'Ustadz Sandi', gradient: 'linear-gradient(135deg, #0369a1, #38bdf8)' },
+    { icon: '💻', dept: 'Bisnis & IT', name: 'Ustadz Edi', gradient: 'linear-gradient(135deg, #0c4a6e, #7dd3fc)' },
   ];
 
   const cardsHtml = contacts.map(c => `
@@ -36,7 +36,7 @@ router.get('/kontak-info', async (req, res) => {
     <style>
       .kontak-hero {
         text-align: center; padding: 32px 20px 24px;
-        background: linear-gradient(135deg, var(--brand, #1a7a5a) 0%, #2ecc71 100%);
+        background: linear-gradient(135deg, var(--accent, #1e3a5f) 0%, var(--brand, #0ea5e9) 100%);
         border-radius: 12px; color: #fff; margin-bottom: 24px;
       }
       .kontak-hero h2 { margin: 0 0 8px; font-size: 1.6rem; }
@@ -52,8 +52,8 @@ router.get('/kontak-info', async (req, res) => {
         border-radius: 12px; overflow: hidden;
         box-shadow: 0 2px 12px rgba(0,0,0,0.08);
         transition: transform 0.2s, box-shadow 0.2s;
-        background: var(--card-bg, #fff);
-        border: 1px solid var(--line, #e5e5e5);
+        background: var(--bg-elev, #fff);
+        border: 1px solid var(--line, #e2e8f0);
       }
       .kontak-card:hover {
         transform: translateY(-4px);
@@ -78,9 +78,9 @@ router.get('/kontak-info', async (req, res) => {
       }
       @media (max-width: 600px) { .kontak-info-section { grid-template-columns: 1fr; } }
       .kontak-info-item {
-        padding: 16px; border-radius: 8px;
-        background: var(--bg2, #f8f9fa);
-        border: 1px solid var(--line, #e5e5e5);
+        padding: 16px; border-radius: var(--radius-sm, 8px);
+        background: var(--brand-softer, #f0f9ff);
+        border: 1px solid var(--line, #e2e8f0);
       }
       .kontak-info-item strong { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 0.85rem; color: var(--muted, #777); text-transform: uppercase; letter-spacing: 0.5px; }
       .kontak-info-item p { margin: 0; font-size: 0.95rem; }

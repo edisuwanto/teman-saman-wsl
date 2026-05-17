@@ -39,34 +39,36 @@ router.get('/', async (req, res) => {
   res.send(page(
     'Beranda',
     `
-      <!-- Kartu Audio: Mulai Hari Ini -->
-      <div class="card" style="max-width:680px; padding:0; overflow:hidden; margin-bottom:16px; border:1px solid var(--brand-soft); box-shadow: 0 12px 30px rgba(31,158,105,0.12)">
-        <figure style="margin:0; position:relative; aspect-ratio:16/9; background:#eaf8f1">
-          <img
-            src="/assets/gambarmengajibraille.png"
-            alt="Ilustrasi tilawah: Seorang tunanetra sedang membaca Al-Qur'an braille"
-            loading="lazy"
-            style="width:100%; height:100%; object-fit:cover; display:block"
-          />
-          <div style="position:absolute; bottom:0; left:0; right:0; background:linear-gradient(transparent, rgba(0,0,0,0.6)); height:40%"></div>
-        </figure>
-        <div style="padding:20px; position:relative">
-          <h3 style="margin:0 0 10px; color:var(--brand-700); font-size:1.4rem" class="qalam">Mulai Hari Ini dengan Al-Qur’an</h3>
-          <p class="muted" style="margin-bottom:16px">Dengarkan lantunan ayat suci Al-Qur'an untuk menenangkan hati dan menjemput keberkahan di setiap langkah kita.</p>
-          <audio id="quran-audio" preload="none">
-            <source src="/assets/audio/mulai-hari-ini-dengan-alquran.mp3" type="audio/mpeg">
-            Browser Anda tidak mendukung pemutar audio.
-          </audio>
-          <button
-            class="btn"
-            id="btn-quran"
-            style="display:flex; align-items:center; gap:8px; padding:12px 20px"
-            aria-controls="quran-audio"
-            aria-pressed="false"
-            aria-label="Dengarkan Al Quran">
-            <span style="font-size:1.2rem">🎧</span> Dengarkan Al Quran
-          </button>
-        </div>
+      <style>
+        .features { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-bottom: 32px }
+        .feat-card { padding: 24px; border-left: 3px solid var(--brand) }
+        .feat-icon { font-size: 1.8rem; margin-bottom: 10px }
+        .feat-card h3 { margin: 0 0 8px; color: var(--text); font-size: 1rem }
+        .feat-card p { font-size: .88rem; color: var(--muted); line-height: 1.5; margin: 0 0 12px }
+
+        .audio-strip {
+          display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+          padding: 16px 20px; margin-bottom: 32px;
+          background: var(--brand-softer); border: 1px solid var(--brand-soft);
+          border-radius: var(--radius);
+        }
+        .audio-strip .qalam { font-size: 1.1rem; color: var(--brand-800); flex: 1; min-width: 200px }
+        .audio-strip .btn { flex-shrink: 0 }
+
+        .agenda-section { margin-bottom: 16px }
+        .agenda-section h2 { margin-bottom: 14px }
+      </style>
+
+      <!-- ===== Audio Strip ===== -->
+      <div class="audio-strip" role="region" aria-label="Pemutar Al-Qur'an">
+        <div class="qalam" style="font-weight:600">🎧 Mulai Hari Ini dengan Al-Qur'an</div>
+        <audio id="quran-audio" preload="none">
+          <source src="/assets/audio/mulai-hari-ini-dengan-alquran.mp3" type="audio/mpeg">
+          Browser Anda tidak mendukung pemutar audio.
+        </audio>
+        <button class="btn sm" id="btn-quran" aria-controls="quran-audio" aria-pressed="false" aria-label="Dengarkan Al Quran">
+          ▶ Dengarkan
+        </button>
       </div>
 
       <script>
@@ -77,78 +79,79 @@ router.get('/', async (req, res) => {
         btn.addEventListener('click', ()=>{
           if (audio.paused) {
             audio.play();
+            btn.textContent = '⏸ Pause';
             btn.setAttribute('aria-pressed', 'true');
           } else {
             audio.pause();
+            btn.textContent = '▶ Dengarkan';
             btn.setAttribute('aria-pressed', 'false');
           }
         });
-        audio.addEventListener('ended', ()=> btn.setAttribute('aria-pressed', 'false'));
+        audio.addEventListener('ended', ()=>{ btn.textContent = '▶ Dengarkan'; btn.setAttribute('aria-pressed', 'false'); });
       })();
       </script>
 
-      <!-- Grid fitur utama -->
-      <div class="grid" style="grid-template-columns:1fr 1fr">
-        <div class="card">
-          <h3 style="margin:0 0 8px 0">Presensi</h3>
-          <p class="muted">Cukup satu sentuhan untuk mencatat kehadiran! Sistem presensi digital kami membantu tim lebih disiplin dan terkoordinasi. Cepat, akurat, dan transparan — karena setiap waktu yang dihabiskan adalah bagian dari amal dan tanggung jawab bersama.</p>
-          <a class="btn" href="/login">Isi presensi sekarang.</a>
+      <!-- ===== Feature Grid ===== -->
+      <section class="features">
+        <div class="card feat-card">
+          <div class="feat-icon">✅</div>
+          <h3>Presensi Digital</h3>
+          <p>Satu sentuhan untuk mencatat kehadiran. Cepat, akurat, dan transparan—karena setiap waktu adalah amanah.</p>
+          <a class="btn sm outline" href="/login">Isi Presensi</a>
         </div>
 
-        <div class="card">
-          <h3 style="margin:0 0 8px 0">Tamu</h3>
-          <p class="muted">Kami percaya, setiap tamu membawa peluang kebaikan. Melalui sistem tamu digital, proses kunjungan jadi lebih tertib, hangat, dan profesional. </p>
-          <a class="btn" href="/login">Silakan isi buku Tamu</a>
+        <div class="card feat-card">
+          <div class="feat-icon">🤝</div>
+          <h3>Buku Tamu</h3>
+          <p>Proses kunjungan lebih tertib dan profesional. Setiap tamu membawa peluang kebaikan.</p>
+          <a class="btn sm outline" href="/login">Isi Buku Tamu</a>
         </div>
 
-        <div class="card">
-          <h3 style="margin:0 0 8px 0">Donasi</h3>
-          <p class="muted">Melalui donasi, Anda membantu membuka akses pendidikan, menegakkan dakwah, dan menguatkan kemanusiaan—karena kebaikan sekecil apa pun tak pernah sia-sia.</p>
-          <a class="btn" href="/login">Mari Donasi sekarang.</a>
+        <div class="card feat-card">
+          <div class="feat-icon">💝</div>
+          <h3>Donasi</h3>
+          <p>Bantu membuka akses pendidikan dan menguatkan kemanusiaan. Kebaikan tak pernah sia-sia.</p>
+          <a class="btn sm outline" href="/login">Mari Berdonasi</a>
         </div>
 
-        <div class="card">
-          <h3 style="margin:0 0 8px 0">Izin Penelitian</h3>
-          <p class="muted">Kami mendukung para peneliti dan mahasiswa untuk berkarya demi kemajuan ilmu dan umat. Proses izin penelitian dibuat praktis dan cepat, agar energi Anda tersalur pada hal yang paling penting: menemukan solusi dan menebar manfaat.</p>
-          <a class="btn" href="/izin-penelitian">Ajukan Izin Penelitian</a>
+        <div class="card feat-card">
+          <div class="feat-icon">📋</div>
+          <h3>Izin Penelitian</h3>
+          <p>Proses izin yang praktis dan cepat untuk peneliti dan mahasiswa yang ingin berkarya.</p>
+          <a class="btn sm outline" href="/izin-penelitian">Ajukan Izin</a>
         </div>
+      </section>
 
-        <div class="card" style="grid-column:1/3">
-          <h3 style="margin:0 0 8px 0">Agenda Bulan Ini</h3>
-
-          <!-- Tombol Zoom (opsional) -->
-          <div style="margin:8px 0 12px">
-            <a
-              class="btn"
-              href="https://us02web.zoom.us/j/82149988684?pwd=VWNHcjNkdDBzTkpzSGt1bmtocllMdz09"
-              target="_blank"
-              rel="noopener"
-              aria-label="Meeting sekarang dengan Zoom">
-              📹 Meeting sekarang dengan Zoom
+      <!-- ===== Agenda Bulan Ini ===== -->
+      <section class="agenda-section">
+        <div class="card" style="padding:24px">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+            <h2 style="margin:0">📅 Agenda Bulan Ini</h2>
+            <a class="btn sm" href="https://us02web.zoom.us/j/82149988684?pwd=VWNHcjNkdDBzTkpzSGt1bmtocllMdz09" target="_blank" rel="noopener">
+              📹 Meeting Zoom
             </a>
           </div>
-
-          <div style="overflow:auto">
-            <table>
+          <div class="table-wrap">
+            <table class="striped">
               <thead>
                 <tr>
                   <th>Hari</th><th>Tanggal</th><th>Waktu</th><th>Acara</th><th>Lokasi</th><th>Penyelenggara</th><th>Pendamping</th>
                 </tr>
               </thead>
               <tbody>
-                ${agendaRows || '<tr><td colspan="7" class="muted">Belum ada agenda.</td></tr>'}
+                ${agendaRows || '<tr><td colspan="7" style="text-align:center;padding:24px" class="muted">Belum ada agenda bulan ini.</td></tr>'}
               </tbody>
             </table>
           </div>
         </div>
-      </div>
+      </section>
     `,
     user,
-    '', // subtitle kosong karena kita pakai hero
+    '',
     {
       homeHero: true,
-      heroTitle: "بِسْمِ ٱللّٰهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ Selamat Datang di TEMAN SAM'an",
-      heroDesc: "Sistem Manajemen Sam’an adalah platform terpadu untuk mengelola ekosistem pesantren—mulai dari akademik, operasional, hingga pelayanan publik—dengan alur kerja yang aksesibel, mudah, dan transparan."
+      heroWelcome: "Selamat Datang di TEMAN SAM'AN",
+      heroDesc: "Sistem Manajemen Pesantren Sam'an Cinta Quran — platform terpadu untuk akademik, operasional, dan pelayanan publik. Rapi datanya, cepat keputusannya, berkah pelayanannya."
     }
   ));
 });

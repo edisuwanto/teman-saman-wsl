@@ -37,14 +37,14 @@ async function handleFinanceList(req, res, title, table, urlBase) {
   const yearlyCards = years.map(year => {
     const d = yearlyData[year];
     const saldo = d.pemasukan - d.pengeluaran;
-    const saldoColor = saldo >= 0 ? 'var(--success,#27ae60)' : 'var(--danger,#e74c3c)';
+    const saldoColor = saldo >= 0 ? 'var(--success)' : 'var(--danger)';
     return `
-      <div style="flex:1;min-width:220px;padding:16px;border-radius:10px;border:1px solid var(--line,#e5e5e5);background:var(--bg2,#f8f9fa)">
+      <div style="flex:1;min-width:220px;padding:16px;border-radius:var(--radius-sm,10px);border:1px solid var(--line);background:var(--brand-softer)">
         <h4 style="margin:0 0 10px;font-size:1rem;text-align:center">📅 Tahun ${year}</h4>
         <div style="display:flex;flex-direction:column;gap:6px;font-size:0.9rem">
-          <div style="display:flex;justify-content:space-between"><span>Pemasukan</span><strong style="color:var(--success,#27ae60)">Rp ${d.pemasukan.toLocaleString('id-ID')}</strong></div>
-          <div style="display:flex;justify-content:space-between"><span>Pengeluaran</span><strong style="color:var(--danger,#e74c3c)">Rp ${d.pengeluaran.toLocaleString('id-ID')}</strong></div>
-          <div style="border-top:1px solid var(--line,#ddd);padding-top:6px;margin-top:2px;display:flex;justify-content:space-between"><span>Saldo (Masuk - Keluar)</span><strong style="color:${saldoColor}">Rp ${saldo.toLocaleString('id-ID')}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span>Pemasukan</span><strong style="color:var(--success)">Rp ${d.pemasukan.toLocaleString('id-ID')}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span>Pengeluaran</span><strong style="color:var(--danger)">Rp ${d.pengeluaran.toLocaleString('id-ID')}</strong></div>
+          <div style="border-top:1px solid var(--line);padding-top:6px;margin-top:2px;display:flex;justify-content:space-between"><span>Saldo (Masuk - Keluar)</span><strong style="color:${saldoColor}">Rp ${saldo.toLocaleString('id-ID')}</strong></div>
           <div style="display:flex;justify-content:space-between"><span>Total Kas Terakhir</span><strong>Rp ${d.lastKas.toLocaleString('id-ID')}</strong></div>
         </div>
       </div>`;
@@ -154,7 +154,7 @@ async function handleFinanceEdit(req, res, title, table, urlBase) {
       <h3>Edit ${title}</h3>
       <form method="POST" action="${urlBase}/${row.id}/update">
         <div class="grid" style="grid-template-columns:1fr 1fr">
-          <div><label>Tanggal</label><input type="date" name="tanggal" value="${row.tanggal ? new Date(row.tanggal).toISOString().split('T')[0] : ''}" required/></div>
+          <div><label>Tanggal</label><input type="date" name="tanggal" value="${row.tanggal ? new Date(row.tanggal).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) : ''}" required/></div>
           <div><label>Bulan</label>
             <select name="bulan">${monthOptions(row.bulan)}</select>
           </div>
@@ -233,7 +233,7 @@ router.get('/keuangan/pesantren', authRequired, async (req, res) => {
             <tr>
               <td>${fmtDateOnly(r.tanggal)}</td>
               <td>${escapeHtml(r.nama_transaksi)}</td>
-              <td><span class="chip" style="background:${r.jenis === 'pemasukan' ? '#d1fae5' : '#fee2e2'};color:${r.jenis === 'pemasukan' ? '#065f46' : '#991b1b'}">${r.jenis}</span></td>
+              <td><span class="badge ${r.jenis === 'pemasukan' ? 'green' : 'red'}">${r.jenis}</span></td>
               <td>${Number(r.jumlah).toLocaleString('id-ID')}</td>
               <td>${escapeHtml(r.keterangan || '-')}</td>
               ${!isHr ? `<td style="white-space:nowrap">
